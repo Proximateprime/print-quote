@@ -201,10 +201,30 @@ playwright test tests/e2e/live.spec.ts` (still sourcing `VITE_SUPABASE_*` into t
 Because the public quote page's insert is rate-limited to 10/hour/IP, avoid running the live test
 many times in quick succession.
 
+A second, read-only live test checks that `/`, `/login`, an unknown slug and the (unpublished)
+smoke-test shop render correctly on the real backend with no console/CSP errors. Both live tests
+run serially, and an `afterAll` safety net deletes any leftover `smoke-test@example.com` orders and
+their files and unpublishes the smoke-test shop even if the UI flow fails midway.
+
+### Against the deployed site
+
+```bash
+npm run test:deployed   # LIVE=1, BASE_URL=https://print-quote.netlify.app: all mocked specs + live specs
+```
+
+The mocked specs work against a deployed build too: `tests/e2e/mocks.ts` derives the supabase-js
+storage key from `VITE_SUPABASE_URL` when `BASE_URL` is set, and every Supabase request is still
+intercepted by `page.route`. (Netlify's own injected HUD iframe triggers an inline-script CSP
+message from `about:srcdoc`; the live tests ignore that one source since it isn't part of the app.)
+
 ## Deploying (Netlify)
 
-1. Push this repo to GitHub (not done by this tooling — see project notes).
-2. Create a Netlify site from the repo. Build command `npm run build`, publish directory `dist`
+Live at **https://print-quote.netlify.app** (private repo `Proximateprime/print-quote`), deployed
+with the Netlify CLI (`netlify deploy --build --prod`) with the two `VITE_SUPABASE_*` env vars set
+on the site. Netlify's team-login visitor protection was turned off so the page is public.
+
+1. Push this repo to GitHub.
+2. Create a Netlify site from the repo (or link it with the CLI). Build command `npm run build`, publish directory `dist`
    (already configured in [`netlify.toml`](netlify.toml), which also sets the SPA catch-all
    redirect and security headers/CSP).
 3. Set the `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` environment variables in Netlify's site

@@ -22,6 +22,7 @@ const CUSTOMER_EMAIL = 'smoke-test@example.com'
 const FIXTURE_PATH = 'tests/fixtures/cube20mm-binary.stl'
 
 test.describe('Live smoke test (real Supabase backend)', () => {
+  test.describe.configure({ mode: 'serial' })
   test.skip(!process.env.LIVE || !process.env.BASE_URL, 'Set LIVE=1 and BASE_URL to run the live smoke test.')
 
   const supabaseUrl = process.env.VITE_SUPABASE_URL ?? ''
@@ -72,6 +73,30 @@ test.describe('Live smoke test (real Supabase backend)', () => {
       user: data.user,
     }
   }
+
+  // Safety net: even if the UI flow fails midway, remove any smoke-test orders + files and
+  // unpublish the smoke-test shop, using the test seller's own (RLS-scoped) session.
+  test.afterAll(async () => {
+    if (!process.env.LIVE || !process.env.BASE_URL || !supabaseUrl || !supabaseAnonKey) return
+    const { email, password } = readTestCredentials()
+    const { access_token } = await signInTestSeller(email, password)
+    const headers = { apikey: supabaseAnonKey, Authorization: `Bearer ${access_token}`, 'Content-Type': 'application/json' }
+    const shops = (await (await fetch(`${supabaseUrl}/rest/v1/pq_shops?slug=eq.${SLUG}&select=id`, { headers })).json()) as Array<{ id: string }>
+    for (const shop of shops) {
+      const orders = (await (
+        await fetch(`${supabaseUrl}/rest/v1/pq_orders?shop_id=eq.${shop.id}&customer_email=eq.${encodeURIComponent(CUSTOMER_EMAIL)}&select=id,file_path`, { headers })
+      ).json()) as Array<{ id: string; file_path: string }>
+      if (orders.length > 0) {
+        await fetch(`${supabaseUrl}/storage/v1/object/pq-models`, {
+          method: 'DELETE',
+          headers,
+          body: JSON.stringify({ prefixes: orders.map((o) => o.file_path) }),
+        })
+        await fetch(`${supabaseUrl}/rest/v1/pq_orders?id=in.(${orders.map((o) => o.id).join(',')})`, { method: 'DELETE', headers })
+      }
+      await fetch(`${supabaseUrl}/rest/v1/pq_shops?id=eq.${shop.id}`, { method: 'PATCH', headers, body: JSON.stringify({ is_published: false }) })
+    }
+  })
 
   test('seller creates/updates a shop, a customer submits a quote, seller manages it end to end', async ({
     page,
@@ -125,16 +150,26 @@ test.describe('Live smoke test (real Supabase backend)', () => {
     // ---- Customer: submit a real quote request from a fresh, unauthenticated context ----
     const customerContext = await browser.newContext()
     const customerPage = await customerContext.newPage()
+    const customerErrors: string[] = []
+    customerPage.on('console', (msg) => {
+      // Ignore Netlify's own injected HUD iframe (about:srcdoc), which isn't part of this app.
+      if (msg.type() === 'error' && msg.location().url !== 'about:srcdoc') customerErrors.push(msg.text())
+    })
+    customerPage.on('pageerror', (err) => customerErrors.push(err.message))
     await customerPage.goto(`/s/${SLUG}`)
     await expect(customerPage.getByRole('heading', { name: SHOP_NAME })).toBeVisible({ timeout: 20_000 })
 
     await customerPage.setInputFiles('input[type=file]', FIXTURE_PATH)
     await expect(customerPage.locator('.price-box .amount')).toBeVisible({ timeout: 20_000 })
+    // Worker parse + three.js viewer must work under the deployed CSP (worker-src/blob:).
+    await expect(customerPage.locator('.viewer-canvas-host canvas')).toBeVisible({ timeout: 20_000 })
+    await expect(customerPage.getByText('8.00 cm³')).toBeVisible()
 
     await customerPage.locator('#customer_name').fill(CUSTOMER_NAME)
     await customerPage.locator('#customer_email').fill(CUSTOMER_EMAIL)
     await customerPage.getByRole('button', { name: /send quote request/i }).click()
     await expect(customerPage.getByRole('heading', { name: /request sent/i })).toBeVisible({ timeout: 30_000 })
+    expect(customerErrors.filter((e) => /content security policy|refused to/i.test(e)), 'no CSP violations').toEqual([])
     await customerContext.close()
 
     // ---- Seller: find the new order in the inbox ----
@@ -146,6 +181,9 @@ test.describe('Live smoke test (real Supabase backend)', () => {
 
     const dialog = page.getByRole('dialog')
     await expect(dialog).toBeVisible()
+    // The seller's 3D preview is fetched via a signed URL and rendered in the same viewer.
+    await expect(dialog.locator('canvas')).toBeVisible({ timeout: 20_000 })
+    await expect(dialog.getByText(/could not load the 3d preview/i)).toHaveCount(0)
     await expect(dialog.getByRole('button', { name: 'new', exact: true })).toHaveAttribute('aria-pressed', 'true')
 
     // ---- Seller: quote the order and verify the download link works ----
@@ -175,5 +213,23 @@ test.describe('Live smoke test (real Supabase backend)', () => {
     if (await publishedCheckbox.isChecked()) await publishedCheckbox.uncheck()
     await page.getByRole('button', { name: /save settings/i }).click()
     await expect(page.getByText('Saved!')).toBeVisible({ timeout: 15_000 })
+  })
+
+  test('public pages render on the real backend without console/CSP errors (read-only)', async ({ page }) => {
+    const errors: string[] = []
+    page.on('console', (msg) => {
+      if (msg.type() === 'error' && msg.location().url !== 'about:srcdoc') errors.push(msg.text())
+    })
+    page.on('pageerror', (err) => errors.push(err.message))
+    await page.goto('/')
+    await expect(page.getByRole('heading', { name: /your 3d-print quote link/i })).toBeVisible()
+    await page.goto('/login')
+    await expect(page.locator('input[type=email]')).toBeVisible()
+    await page.goto('/s/this-shop-does-not-exist-xyz')
+    await expect(page.getByRole('heading', { name: /page not found/i })).toBeVisible({ timeout: 20_000 })
+    // The unpublished smoke-test shop must not be visible to anonymous visitors.
+    await page.goto(`/s/${SLUG}`)
+    await expect(page.getByRole('heading', { name: /page not found/i })).toBeVisible({ timeout: 20_000 })
+    expect(errors.filter((e) => /content security policy|refused to|uncaught/i.test(e))).toEqual([])
   })
 })

@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:e2e": "playwright test tests/e2e",
     "test:live": "bash -c 'set -a; . ../.secrets/supabase.env; set +a; LIVE=1 BASE_URL=${BASE_URL:-http://localhost:4173} playwright test tests/e2e/live.spec.ts'",
+    "test:deployed": "bash -c 'set -a; . ../.secrets/supabase.env; set +a; LIVE=1 BASE_URL=${BASE_URL:-https://print-quote.netlify.app} playwright test tests/e2e'",
     "test:all": "npm run test && npm run test:e2e",
     "gen:fixtures": "node scripts/gen-fixtures.mjs"
   },

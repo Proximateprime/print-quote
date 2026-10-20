@@ -2,7 +2,16 @@ import type { Page, Route } from '@playwright/test'
 
 /** Matches the fake project URL baked into the build by playwright.config.ts's webServer command. */
 export const FAKE_PROJECT_REF = 'fake-project'
-export const AUTH_STORAGE_KEY = `sb-${FAKE_PROJECT_REF}-auth-token`
+/**
+ * When the mocked specs run against an already-deployed build (BASE_URL set), that build has the
+ * real project URL baked in, so the supabase-js storage key uses the real project ref. All network
+ * calls are still intercepted by page.route, so nothing touches the real backend.
+ */
+const PROJECT_REF =
+  process.env.BASE_URL && process.env.VITE_SUPABASE_URL
+    ? new URL(process.env.VITE_SUPABASE_URL).hostname.split('.')[0]
+    : FAKE_PROJECT_REF
+export const AUTH_STORAGE_KEY = `sb-${PROJECT_REF}-auth-token`
 
 export const TEST_OWNER_ID = '22222222-2222-2222-2222-222222222222'
 
