@@ -1,20 +1,39 @@
-/** A small drawn (not stock-art) cube mark used as the app's logo and as a shop placeholder logo. */
-export function CubeMark({ size = 28 }: { size?: number }) {
+/**
+ * The QuoteDrop mark: a droplet built from five stacked horizontal bars, each one wider than the
+ * last — like the layer lines of a 3D print, reading bottom-up as a drop taking shape.
+ */
+export function DropletMark({ size = 28 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-      <path d="M16 2 L29 9 V23 L16 30 L3 23 V9 Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
-      <path d="M16 2 V16 M16 16 L29 9 M16 16 L3 9 M16 16 V30" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+      <rect x="14" y="3.5" width="4" height="3.2" rx="1.6" fill="currentColor" />
+      <rect x="10.5" y="8.2" width="11" height="3.2" rx="1.6" fill="currentColor" />
+      <rect x="7.5" y="12.9" width="17" height="3.2" rx="1.6" fill="currentColor" />
+      <rect x="5.5" y="17.6" width="21" height="3.4" rx="1.7" fill="currentColor" />
+      <rect x="4.5" y="22.5" width="23" height="6" rx="3" fill="currentColor" />
     </svg>
   )
 }
 
 export function Wordmark({ size = 20 }: { size?: number }) {
   return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-h)', fontWeight: 800, fontSize: size }}>
-      <span style={{ color: 'var(--accent)' }}>
-        <CubeMark size={size + 4} />
+    <span
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: '0.45rem',
+        fontFamily: 'var(--heading)',
+        fontWeight: 700,
+        fontSize: size,
+        letterSpacing: '-0.02em',
+      }}
+    >
+      <span style={{ color: 'var(--accent)', display: 'inline-flex' }}>
+        <DropletMark size={size + 6} />
       </span>
-      QuoteDrop
+      <span>
+        <span style={{ color: 'var(--text-h)' }}>Quote</span>
+        <span style={{ color: 'var(--accent)' }}>Drop</span>
+      </span>
     </span>
   )
 }

@@ -1,32 +1,39 @@
 :root {
-  --text: #3f4654;
+  --text: #3d4556;
   --text-dim: #6b7280;
-  --text-h: #10131a;
-  --bg: #f7f8fa;
+  --text-h: #14213d;
+  --bg: #faf7f2;
   --surface: #ffffff;
-  --border: #e2e5ea;
-  --border-strong: #c7cdd6;
-  --accent: #2563eb;
-  --accent-dark: #1d4ed8;
-  --accent-bg: rgba(37, 99, 235, 0.08);
-  --accent-contrast: #ffffff;
-  --success: #15803d;
-  --success-bg: #dcfce7;
-  --warning: #b45309;
-  --warning-bg: #fef3c7;
-  --danger: #b91c1c;
-  --danger-bg: #fee2e2;
-  --info-bg: #eef2ff;
-  --focus: #2563eb;
-  --shadow-sm: 0 1px 2px rgba(16, 19, 26, 0.06);
-  --shadow-md: 0 4px 16px rgba(16, 19, 26, 0.08);
-  --shadow-lg: 0 12px 32px rgba(16, 19, 26, 0.14);
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 16px;
+  --border: #e7e1d8;
+  --border-strong: #d2c8b8;
 
-  --sans:
-    system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  /* Brand orange (#e8590c) is reserved for decorative use (logo, wordmark, non-text accents) —
+     white-on-#e8590c is ~3.6:1, below the 4.5:1 text-contrast minimum. Interactive elements that
+     carry text (buttons, selected chips) use --accent, a darker shade that passes at ~5.2:1. */
+  --brand-orange: #e8590c;
+  --accent: #c2410c;
+  --accent-dark: #9a330a;
+  --accent-bg: #fff1e8;
+  --accent-contrast: #ffffff;
+
+  --success: #2f7d4f;
+  --success-bg: #e6f4ec;
+  --warning: #b45309;
+  --warning-bg: #fdf0e3;
+  --danger: #b42318;
+  --danger-bg: #fbeae8;
+  --info: #3b6e8f;
+  --info-bg: #eaf2f6;
+  --focus: var(--brand-orange);
+  --shadow-sm: 0 1px 2px rgba(20, 33, 61, 0.05);
+  --shadow-md: 0 2px 10px rgba(20, 33, 61, 0.07);
+  --shadow-lg: 0 8px 24px rgba(20, 33, 61, 0.1);
+  --radius-sm: 8px;
+  --radius-md: 8px;
+  --radius-lg: 8px;
+
+  --heading: 'Space Grotesk', var(--sans);
+  --sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace;
 
   color-scheme: light;
@@ -36,6 +43,10 @@
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 * {
@@ -69,11 +80,12 @@ h1,
 h2,
 h3,
 h4 {
-  font-family: var(--sans);
+  font-family: var(--heading);
   font-weight: 700;
   color: var(--text-h);
   line-height: 1.2;
   margin: 0 0 0.5em;
+  letter-spacing: -0.01em;
 }
 
 h1 {
@@ -100,6 +112,19 @@ a {
 }
 
 a:hover {
+  text-decoration: underline;
+}
+
+.link-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.link-btn:hover {
   text-decoration: underline;
 }
 
@@ -181,6 +206,7 @@ button {
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
+  min-height: 40px;
   padding: 0.65rem 1.15rem;
   border-radius: var(--radius-md);
   border: 1px solid transparent;
@@ -353,15 +379,15 @@ legend {
 
 .pill-new {
   background: var(--info-bg);
-  color: #3730a3;
+  color: var(--info);
 }
 .pill-quoted {
   background: var(--warning-bg);
   color: var(--warning);
 }
 .pill-accepted {
-  background: #e0f2fe;
-  color: #075985;
+  background: var(--info-bg);
+  color: var(--info);
 }
 .pill-done {
   background: var(--success-bg);
@@ -377,7 +403,7 @@ legend {
 
 .banner-info {
   background: var(--info-bg);
-  color: #3730a3;
+  color: var(--info);
 }
 .banner-warning {
   background: var(--warning-bg);
@@ -539,11 +565,13 @@ legend {
   font-weight: 700;
   color: var(--text-h);
   font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .price-box {
   background: var(--accent-bg);
-  border: 1px solid var(--accent);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--brand-orange);
   border-radius: var(--radius-lg);
   padding: 1rem 1.25rem;
   text-align: center;
@@ -553,6 +581,13 @@ legend {
   font-size: 1.75rem;
   font-weight: 800;
   color: var(--text-h);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 800px) {
+  .hero-grid {
+    grid-template-columns: 1fr !important;
+  }
 }
 
 .chip-row {
@@ -562,6 +597,9 @@ legend {
 }
 
 .chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
   border: 1px solid var(--border-strong);
   background: var(--surface);
   border-radius: 999px;
