@@ -210,6 +210,21 @@ export function OrderDetail({
               <div class="value">{order.infill_pct != null ? `${order.infill_pct}%` : '—'}</div>
             </div>
             <div class="stat-box">
+              <div class="label">Layer height</div>
+              <div class="value">{order.layer_height_mm != null ? `${order.layer_height_mm} mm` : '—'}</div>
+            </div>
+            <div class="stat-box">
+              <div class="label">Turnaround</div>
+              <div class="value">
+                {order.turnaround_option ?? '—'}
+                {order.turnaround_surcharge ? ` (+${formatMoney(order.turnaround_surcharge, shop.currency)})` : ''}
+              </div>
+            </div>
+            <div class="stat-box">
+              <div class="label">Needed by</div>
+              <div class="value">{order.needed_by ?? '—'}</div>
+            </div>
+            <div class="stat-box">
               <div class="label">Shipping</div>
               <div class="value">{order.shipping_option ?? '—'}</div>
             </div>

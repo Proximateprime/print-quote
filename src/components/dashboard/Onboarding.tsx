@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'preact/hooks'
+import { Footer } from '../Footer'
 import { createShop, isSlugAvailable } from '../../lib/api'
 import { DEFAULT_SHOP_SETTINGS } from '../../lib/presets'
 import { suggestSlug, validateSlug } from '../../lib/slug'
@@ -65,6 +66,7 @@ export function Onboarding({ onCreated }: { onCreated: (shop: Shop) => void }) {
   }
 
   return (
+    <>
     <div class="container-narrow" style={{ padding: '2rem 1.25rem' }}>
       <h1 style={{ fontSize: '1.6rem' }}>Set up your quote page</h1>
       <ol style={{ display: 'flex', gap: '0.5rem', listStyle: 'none', padding: 0, marginBottom: '1.5rem', flexWrap: 'wrap' }} aria-label="Setup steps">
@@ -116,7 +118,7 @@ export function Onboarding({ onCreated }: { onCreated: (shop: Shop) => void }) {
         {step === 1 && (
           <div>
             <h2 style={{ fontSize: '1.2rem' }}>Materials you print</h2>
-            <p class="hint">We've pre-filled common materials — adjust prices or add your own.</p>
+            <p class="hint">Common materials are filled in below. Adjust prices or add your own.</p>
             <MaterialsEditor materials={draft.materials} onChange={(materials) => patch({ materials })} />
           </div>
         )}
@@ -180,12 +182,14 @@ export function Onboarding({ onCreated }: { onCreated: (shop: Shop) => void }) {
         </div>
       </div>
     </div>
+    <Footer />
+    </>
   )
 }
 
 function SlugStatusHint({ status }: { status: SlugStatus }) {
   if (status === 'checking') return <span class="hint">Checking availability…</span>
-  if (status === 'available') return <span class="hint" style={{ color: 'var(--success)' }}>Available!</span>
+  if (status === 'available') return <span class="hint" style={{ color: 'var(--success)' }}>Available.</span>
   if (status === 'taken') return <span class="error">That link is already taken.</span>
   if (status === 'invalid') return <span class="error">Use lowercase letters, numbers and hyphens (3–40 characters).</span>
   return null

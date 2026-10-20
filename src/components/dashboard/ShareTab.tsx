@@ -36,7 +36,7 @@ export function ShareTab({ shop }: { shop: Shop }) {
       <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap', marginBottom: '1.25rem' }}>
         <code style={{ fontSize: '1rem' }}>{url}</code>
         <button type="button" class="btn btn-secondary btn-sm" onClick={copyLink}>
-          {copied ? 'Copied!' : 'Copy link'}
+          {copied ? 'Copied.' : 'Copy link'}
         </button>
         <a class="btn btn-secondary btn-sm" href={`/s/${shop.slug}`} target="_blank" rel="noreferrer">
           Open my page

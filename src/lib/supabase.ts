@@ -21,3 +21,4 @@ export const supabase: SupabaseClient = isSupabaseConfigured
 
 export const MODELS_BUCKET = 'pq-models'
 export const LOGOS_BUCKET = 'pq-logos'
+export const GALLERY_BUCKET = 'pq-gallery'

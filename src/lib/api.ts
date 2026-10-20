@@ -1,5 +1,12 @@
-import { LOGOS_BUCKET, MODELS_BUCKET, SUPABASE_ANON_KEY, SUPABASE_URL, supabase } from './supabase'
+import { GALLERY_BUCKET, LOGOS_BUCKET, MODELS_BUCKET, SUPABASE_ANON_KEY, SUPABASE_URL, supabase } from './supabase'
 import type { Order, OrderInsert, OrderStatus, Shop, ShopInput } from './types'
+import { validateImageFile } from './validate'
+
+export const LOGO_MAX_BYTES = 1 * 1024 * 1024
+export const LOGO_ALLOWED_TYPES = ['image/png', 'image/jpeg', 'image/webp']
+export const GALLERY_MAX_BYTES = 2 * 1024 * 1024
+export const GALLERY_ALLOWED_TYPES = ['image/png', 'image/jpeg', 'image/webp']
+export const GALLERY_MAX_IMAGES = 8
 
 export class ApiError extends Error {
   friendly: string
@@ -17,7 +24,7 @@ function toFriendlyOrderError(message: string): string {
   if (message.toLowerCase().includes('invalid file path')) {
     return 'Something went wrong preparing your upload. Please try again.'
   }
-  return 'We could not submit your request. Please check your details and try again.'
+  return 'Your request could not be submitted. Please check your details and try again.'
 }
 
 // ---------------------------------------------------------------------------
@@ -72,6 +79,8 @@ function describeShopWriteError(message: string): string {
 }
 
 export async function uploadLogo(file: File, userId: string): Promise<string> {
+  const checkError = validateImageFile(file, LOGO_MAX_BYTES, LOGO_ALLOWED_TYPES)
+  if (checkError) throw new ApiError(checkError, checkError)
   const ext = (file.name.split('.').pop() || 'png').toLowerCase().replace(/[^a-z0-9]/g, '') || 'png'
   const path = `${userId}/logo-${Date.now()}.${ext}`
   const { error } = await supabase.storage.from(LOGOS_BUCKET).upload(path, file, {
@@ -80,6 +89,21 @@ export async function uploadLogo(file: File, userId: string): Promise<string> {
   })
   if (error) throw new ApiError(error.message, 'Could not upload your logo. Please try a different image.')
   const { data } = supabase.storage.from(LOGOS_BUCKET).getPublicUrl(path)
+  return data.publicUrl
+}
+
+/** Uploads a gallery photo for a shop, keyed by shop id per the pq-gallery storage policy. */
+export async function uploadGalleryImage(file: File, shopId: string): Promise<string> {
+  const checkError = validateImageFile(file, GALLERY_MAX_BYTES, GALLERY_ALLOWED_TYPES)
+  if (checkError) throw new ApiError(checkError, checkError)
+  const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg'
+  const path = `${shopId}/gallery-${Date.now()}.${ext}`
+  const { error } = await supabase.storage.from(GALLERY_BUCKET).upload(path, file, {
+    contentType: file.type || 'image/jpeg',
+    upsert: false,
+  })
+  if (error) throw new ApiError(error.message, 'Could not upload this photo. Please try a different image.')
+  const { data } = supabase.storage.from(GALLERY_BUCKET).getPublicUrl(path)
   return data.publicUrl
 }
 
@@ -164,7 +188,7 @@ export async function getModelSignedUrl(path: string, expiresInSeconds = 300): P
 }
 
 export async function deleteOrder(order: Pick<Order, 'id' | 'file_path'>): Promise<void> {
-  // Best-effort file cleanup first; if it fails we still remove the order row rather than blocking the user.
+  // Best-effort file cleanup first; the order row is still removed even if this fails, rather than blocking the user.
   await supabase.storage.from(MODELS_BUCKET).remove([order.file_path])
   const { error } = await supabase.from('pq_orders').delete().eq('id', order.id)
   if (error) throw new ApiError(error.message, 'Could not delete this order. Please try again.')

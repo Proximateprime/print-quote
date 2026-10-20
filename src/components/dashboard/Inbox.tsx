@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'preact/hooks'
-import { getOrders } from '../../lib/api'
+import { ApiError, getOrders } from '../../lib/api'
 import { formatMoneyRange } from '../../lib/money'
 import { formatLocalDateTime, formatRelativeTime } from '../../lib/time'
 import type { Order, OrderStatus, Shop } from '../../lib/types'
+import { FETCH_TIMEOUT_MS, withTimeout } from '../../lib/withTimeout'
 import { OrderDetail } from './OrderDetail'
 import { StatusPill } from './StatusPill'
 
@@ -21,9 +22,9 @@ export function Inbox({ shop }: { shop: Shop }) {
   const load = useCallback(() => {
     setLoading(true)
     setError(null)
-    getOrders(shop.id)
+    withTimeout(getOrders(shop.id), FETCH_TIMEOUT_MS)
       .then(setOrders)
-      .catch((err) => setError(err instanceof Error ? err.message : 'Could not load orders.'))
+      .catch((err) => setError(err instanceof ApiError ? err.friendly : 'Could not load your inbox right now.'))
       .finally(() => setLoading(false))
   }, [shop.id])
 
@@ -82,18 +83,27 @@ export function Inbox({ shop }: { shop: Shop }) {
         </div>
       )}
 
-      {error && <div class="banner banner-error">{error}</div>}
+      {error && (
+        <div class="banner banner-error" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+          <span>{error}</span>
+          <button type="button" class="btn btn-secondary btn-sm" onClick={load}>
+            Retry
+          </button>
+        </div>
+      )}
 
       {orders && orders.length === 0 && (
         <div class="empty-state card">
-          <h3>No requests yet</h3>
-          <p>Share your link to get your first request.</p>
+          <h3>No requests yet. Share your link to get your first one.</h3>
           <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'center', flexWrap: 'wrap' }}>
             <code>{shopUrl}</code>
             <button type="button" class="btn btn-secondary btn-sm" onClick={copyLink}>
-              {copied ? 'Copied!' : 'Copy link'}
+              {copied ? 'Copied.' : 'Copy link'}
             </button>
           </div>
+          <p class="hint" style={{ marginTop: '0.75rem', marginBottom: 0 }}>
+            Not sure what customers will see? <a href="/s/example" target="_blank" rel="noreferrer">View the example shop</a>.
+          </p>
         </div>
       )}
 

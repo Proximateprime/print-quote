@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 import { formatMoneyRange } from '../../lib/money'
 import { priceByWeight, priceSample } from '../../lib/pricing'
-import type { ShopInput } from '../../lib/types'
+import { SUPPORTED_CURRENCIES, type ShopInput } from '../../lib/types'
 
 export function PricingFields({ value, onChange }: { value: ShopInput; onChange: (patch: Partial<ShopInput>) => void }) {
   const [advancedOpen, setAdvancedOpen] = useState(false)
@@ -19,16 +19,18 @@ export function PricingFields({ value, onChange }: { value: ShopInput; onChange:
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.75rem' }}>
         <div class="field">
           <label for="currency">Currency</label>
-          <input id="currency" type="text" maxLength={3} value={value.currency} onInput={(e) => onChange({ currency: (e.target as HTMLInputElement).value.toUpperCase() })} />
+          <select id="currency" value={value.currency} onChange={(e) => onChange({ currency: (e.target as HTMLSelectElement).value })}>
+            {SUPPORTED_CURRENCIES.map((c) => (
+              <option value={c} key={c}>
+                {c}
+              </option>
+            ))}
+          </select>
         </div>
         <div class="field">
-          <label for="machine_rate">Machine $/hour</label>
+          <label for="machine_rate">Printer time, $ per hour</label>
           <input id="machine_rate" type="number" min={0} step={0.1} value={value.machine_rate_per_hour} onInput={num('machine_rate_per_hour')} />
-        </div>
-        <div class="field">
-          <label for="flow">Volumetric flow (mm³/s)</label>
-          <input id="flow" type="number" min={0.1} step={0.5} value={value.volumetric_flow_mm3_s} onInput={num('volumetric_flow_mm3_s')} />
-          <span class="hint">Bambu P1S PLA ~15–21 mm³/s max; realistic average incl. travel ~8–12.</span>
+          <span class="hint">What an hour of printing costs you: power, wear, your time.</span>
         </div>
         <div class="field">
           <label for="infill">Default infill %</label>
@@ -39,7 +41,7 @@ export function PricingFields({ value, onChange }: { value: ShopInput; onChange:
           <input id="setup_fee" type="number" min={0} step={0.5} value={value.setup_fee} onInput={num('setup_fee')} />
         </div>
         <div class="field">
-          <label for="labor">Labor per order</label>
+          <label for="labor">Handling per order</label>
           <input id="labor" type="number" min={0} step={0.5} value={value.labor_per_order} onInput={num('labor_per_order')} />
         </div>
         <div class="field">
@@ -49,10 +51,6 @@ export function PricingFields({ value, onChange }: { value: ShopInput; onChange:
         <div class="field">
           <label for="min_order">Minimum order</label>
           <input id="min_order" type="number" min={0} step={0.5} value={value.min_order} onInput={num('min_order')} />
-        </div>
-        <div class="field">
-          <label for="spread">Price range spread %</label>
-          <input id="spread" type="number" min={0} max={100} step={1} value={value.range_spread_pct} onInput={num('range_spread_pct')} />
         </div>
         <div class="field">
           <label for="max_file_mb">Max file size (MB)</label>
@@ -67,12 +65,26 @@ export function PricingFields({ value, onChange }: { value: ShopInput; onChange:
       {advancedOpen && (
         <div style={{ marginTop: '0.75rem', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.75rem' }}>
           <div class="field">
-            <label for="wall_factor">Wall / shell factor</label>
-            <input id="wall_factor" type="number" min={0} max={1} step={0.05} value={value.wall_factor} onInput={num('wall_factor')} />
-            <span class="hint">
-              Share of the part that always prints solid (walls, top/bottom) regardless of infill — 0 = pure
-              infill model, 1 = always fully solid. 0.25 is a reasonable default for typical wall counts.
-            </span>
+            <label for="flow">Average print speed (mm³/s)</label>
+            <input id="flow" type="number" min={0.1} step={0.5} value={value.volumetric_flow_mm3_s} onInput={num('volumetric_flow_mm3_s')} />
+            <span class="hint">Most FDM printers average 8-12. Higher means shorter print-time estimates.</span>
+          </div>
+          <div class="field">
+            <label for="wall_factor">Walls and top/bottom (extra %)</label>
+            <input
+              id="wall_factor"
+              type="number"
+              min={0}
+              max={100}
+              step={5}
+              value={Math.round(value.wall_factor * 100)}
+              onInput={(e) => onChange({ wall_factor: Math.max(0, Math.min(100, Number((e.target as HTMLInputElement).value) || 0)) / 100 })}
+            />
+            <span class="hint">Share of the part that always prints solid regardless of infill — walls, top and bottom layers.</span>
+          </div>
+          <div class="field">
+            <label for="spread">Show a range of ± %</label>
+            <input id="spread" type="number" min={0} max={100} step={1} value={value.range_spread_pct} onInput={num('range_spread_pct')} />
           </div>
           <div class="field">
             <label for="bed_x">Bed X (mm)</label>
