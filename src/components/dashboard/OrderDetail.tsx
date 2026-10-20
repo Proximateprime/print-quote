@@ -69,7 +69,7 @@ export function OrderDetail({
         viewerRef.current?.setMesh(result.positions)
       })
       .catch((err) => {
-        if (!cancelled) setPreviewError(err instanceof Error ? err.message : 'Could not load the 3D preview.')
+        if (!cancelled) setPreviewError(`Could not load the 3D preview${err instanceof Error && err.message ? ` (${err.message})` : ''}. You can still try the download button.`)
       })
 
     return () => {

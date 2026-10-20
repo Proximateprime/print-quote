@@ -3,9 +3,14 @@ import type { MeshStats } from '../types'
 const EDGE_CHECK_TRIANGLE_LIMIT = 300_000
 const QUANTIZE_DECIMALS = 4
 
-function edgeKey(ax: number, ay: number, az: number, bx: number, by: number, bz: number): string {
-  const ka = `${ax.toFixed(QUANTIZE_DECIMALS)},${ay.toFixed(QUANTIZE_DECIMALS)},${az.toFixed(QUANTIZE_DECIMALS)}`
-  const kb = `${bx.toFixed(QUANTIZE_DECIMALS)},${by.toFixed(QUANTIZE_DECIMALS)},${bz.toFixed(QUANTIZE_DECIMALS)}`
+const QUANT = 10 ** QUANTIZE_DECIMALS
+
+/** Quantizes a vertex to an integer key; `+ 0` folds -0 into 0 so seam vertices like sin(2π) ≈ -2e-16 match 0. */
+function vertexKey(x: number, y: number, z: number): string {
+  return `${Math.round(x * QUANT) + 0},${Math.round(y * QUANT) + 0},${Math.round(z * QUANT) + 0}`
+}
+
+function edgeKey(ka: string, kb: string): string {
   return ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`
 }
 
@@ -19,15 +24,14 @@ export function hasOpenEdges(positions: Float32Array): boolean | null {
   if (triCount > EDGE_CHECK_TRIANGLE_LIMIT) return null
   const edgeCounts = new Map<string, number>()
   for (let i = 0; i < positions.length; i += 9) {
-    const verts: Array<[number, number, number]> = [
-      [positions[i], positions[i + 1], positions[i + 2]],
-      [positions[i + 3], positions[i + 4], positions[i + 5]],
-      [positions[i + 6], positions[i + 7], positions[i + 8]],
-    ]
-    for (let e = 0; e < 3; e++) {
-      const [ax, ay, az] = verts[e]
-      const [bx, by, bz] = verts[(e + 1) % 3]
-      const key = edgeKey(ax, ay, az, bx, by, bz)
+    const k0 = vertexKey(positions[i], positions[i + 1], positions[i + 2])
+    const k1 = vertexKey(positions[i + 3], positions[i + 4], positions[i + 5])
+    const k2 = vertexKey(positions[i + 6], positions[i + 7], positions[i + 8])
+    // Degenerate (zero-area) triangles, e.g. at the poles of UV spheres, don't affect
+    // watertightness; skip them so they don't cause false "open mesh" warnings.
+    if (k0 === k1 || k1 === k2 || k0 === k2) continue
+    for (const [a, b] of [[k0, k1], [k1, k2], [k2, k0]] as const) {
+      const key = edgeKey(a, b)
       edgeCounts.set(key, (edgeCounts.get(key) ?? 0) + 1)
     }
   }

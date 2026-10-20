@@ -8,7 +8,7 @@ const STEPS = [
   },
   {
     title: 'Share your link',
-    body: 'Drop your free quotedrop.app/s/yourname link in your Instagram, TikTok or Etsy bio.',
+    body: `Drop your free ${typeof location !== 'undefined' ? location.host : 'quote'}/s/yourname link in your Instagram, TikTok or Etsy bio.`,
   },
   {
     title: 'Get priced requests',

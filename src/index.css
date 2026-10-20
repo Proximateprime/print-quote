@@ -570,7 +570,8 @@ legend {
   font-weight: 600;
 }
 
-.chip[aria-pressed='true'] {
+.chip[aria-pressed='true'],
+.chip[aria-selected='true'] {
   background: var(--accent);
   border-color: var(--accent);
   color: #fff;

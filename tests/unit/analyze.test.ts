@@ -73,6 +73,16 @@ describe('hasOpenEdges', () => {
   it('returns true for an open (missing-face) cube', () => {
     expect(hasOpenEdges(parseSTL(readFixture('open-cube20mm.stl')))).toBe(true)
   })
+
+  it('returns false for a closed UV sphere (seam -0 vs 0 and degenerate pole triangles)', () => {
+    expect(hasOpenEdges(parseSTL(readFixture('sphere-r10mm.stl')))).toBe(false)
+  })
+
+  it('does not warn about a closed UV sphere', () => {
+    const stats = analyzeMesh(parseSTL(readFixture('sphere-r10mm.stl')))
+    expect(stats.nonManifold).toBe(false)
+    expect(stats.warnings).toHaveLength(0)
+  })
 })
 
 describe('scalePositions / unit conversion', () => {

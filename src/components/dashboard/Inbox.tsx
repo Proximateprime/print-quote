@@ -115,7 +115,7 @@ export function Inbox({ shop }: { shop: Shop }) {
                   {order.color ? ` · ${order.color}` : ''} · Qty {order.quantity}
                 </div>
                 <div class="hint" title={formatLocalDateTime(order.created_at)}>
-                  {formatRelativeTime(order.created_at)}
+                  {formatRelativeTime(order.created_at)} · {formatLocalDateTime(order.created_at)}
                 </div>
               </div>
               <div style={{ textAlign: 'right' }}>

@@ -229,3 +229,15 @@ many times in quick succession.
 - The main JS bundle for the viewer (three.js + OrbitControls) is a single ~570 KB (143 KB gzip)
   chunk; it's already lazy-loaded only on the pages that need it (`/s/:slug` and `/dashboard`), but
   hasn't been split further.
+
+## Screenshots
+
+Captured with mocked Supabase data (deterministic) by `tests/e2e/screenshots.spec.ts`:
+
+```bash
+SHOTS=1 npx playwright test tests/e2e/screenshots.spec.ts   # writes ./screenshots/*.png
+```
+
+| Customer quote page (desktop) | Customer quote page (mobile) | Seller inbox |
+| --- | --- | --- |
+| ![](screenshots/desktop-quote-page.png) | ![](screenshots/mobile-quote-page.png) | ![](screenshots/desktop-dashboard-inbox.png) |

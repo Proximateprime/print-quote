@@ -155,7 +155,8 @@ export class Viewer {
   private fitCameraToObject() {
     const sphere = this.lastBoundingSphere
     const target = sphere ? sphere.center.clone() : new THREE.Vector3(this.bed.x / 2, this.bed.y / 2, 0)
-    const radius = sphere ? Math.max(sphere.radius, this.bed.x / 4) : Math.max(this.bed.x, this.bed.y) / 2
+    // Frame the model itself (with a little plate around it) so small parts aren't specks on a big bed.
+    const radius = sphere ? Math.max(sphere.radius * 1.4, 20) : Math.max(this.bed.x, this.bed.y) / 2
 
     const fovRad = (this.camera.fov * Math.PI) / 180
     const distance = (radius / Math.sin(fovRad / 2)) * 1.25
