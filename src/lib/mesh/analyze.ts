@@ -1,0 +1,156 @@
+import type { MeshStats } from '../types'
+
+const EDGE_CHECK_TRIANGLE_LIMIT = 300_000
+const QUANTIZE_DECIMALS = 4
+
+function edgeKey(ax: number, ay: number, az: number, bx: number, by: number, bz: number): string {
+  const ka = `${ax.toFixed(QUANTIZE_DECIMALS)},${ay.toFixed(QUANTIZE_DECIMALS)},${az.toFixed(QUANTIZE_DECIMALS)}`
+  const kb = `${bx.toFixed(QUANTIZE_DECIMALS)},${by.toFixed(QUANTIZE_DECIMALS)},${bz.toFixed(QUANTIZE_DECIMALS)}`
+  return ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`
+}
+
+/**
+ * A watertight 2-manifold mesh has every edge shared by exactly two triangles. This is an
+ * exact check but is skipped above EDGE_CHECK_TRIANGLE_LIMIT triangles to stay responsive;
+ * the volume-ratio heuristic in analyzeMesh still runs in that case.
+ */
+export function hasOpenEdges(positions: Float32Array): boolean | null {
+  const triCount = positions.length / 9
+  if (triCount > EDGE_CHECK_TRIANGLE_LIMIT) return null
+  const edgeCounts = new Map<string, number>()
+  for (let i = 0; i < positions.length; i += 9) {
+    const verts: Array<[number, number, number]> = [
+      [positions[i], positions[i + 1], positions[i + 2]],
+      [positions[i + 3], positions[i + 4], positions[i + 5]],
+      [positions[i + 6], positions[i + 7], positions[i + 8]],
+    ]
+    for (let e = 0; e < 3; e++) {
+      const [ax, ay, az] = verts[e]
+      const [bx, by, bz] = verts[(e + 1) % 3]
+      const key = edgeKey(ax, ay, az, bx, by, bz)
+      edgeCounts.set(key, (edgeCounts.get(key) ?? 0) + 1)
+    }
+  }
+  for (const count of edgeCounts.values()) {
+    if (count !== 2) return true
+  }
+  return false
+}
+
+export function analyzeMesh(positions: Float32Array): MeshStats {
+  const triangleCount = positions.length / 9
+  let signedVolume6 = 0
+  let sumAbsVolume6 = 0
+  let surfaceAreaMm2 = 0
+  let minX = Infinity
+  let minY = Infinity
+  let minZ = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  let maxZ = -Infinity
+
+  for (let i = 0; i < positions.length; i += 9) {
+    const ax = positions[i]
+    const ay = positions[i + 1]
+    const az = positions[i + 2]
+    const bx = positions[i + 3]
+    const by = positions[i + 4]
+    const bz = positions[i + 5]
+    const cx = positions[i + 6]
+    const cy = positions[i + 7]
+    const cz = positions[i + 8]
+
+    if (ax < minX) minX = ax
+    if (bx < minX) minX = bx
+    if (cx < minX) minX = cx
+    if (ax > maxX) maxX = ax
+    if (bx > maxX) maxX = bx
+    if (cx > maxX) maxX = cx
+    if (ay < minY) minY = ay
+    if (by < minY) minY = by
+    if (cy < minY) minY = cy
+    if (ay > maxY) maxY = ay
+    if (by > maxY) maxY = by
+    if (cy > maxY) maxY = cy
+    if (az < minZ) minZ = az
+    if (bz < minZ) minZ = bz
+    if (cz < minZ) minZ = cz
+    if (az > maxZ) maxZ = az
+    if (bz > maxZ) maxZ = bz
+    if (cz > maxZ) maxZ = cz
+
+    // Signed volume of the tetrahedron (origin, a, b, c) = dot(a, cross(b, c)) / 6.
+    const crossX = by * cz - bz * cy
+    const crossY = bz * cx - bx * cz
+    const crossZ = bx * cy - by * cx
+    const vol6 = ax * crossX + ay * crossY + az * crossZ
+    signedVolume6 += vol6
+    sumAbsVolume6 += Math.abs(vol6)
+
+    // Triangle area = 0.5 * |cross(b-a, c-a)|.
+    const abx = bx - ax
+    const aby = by - ay
+    const abz = bz - az
+    const acx = cx - ax
+    const acy = cy - ay
+    const acz = cz - az
+    const nx = aby * acz - abz * acy
+    const ny = abz * acx - abx * acz
+    const nz = abx * acy - aby * acx
+    surfaceAreaMm2 += 0.5 * Math.sqrt(nx * nx + ny * ny + nz * nz)
+  }
+
+  const volumeMm3 = Math.abs(signedVolume6) / 6
+  // Ratio close to 1 => consistent outward normals (closed mesh, possibly globally inverted).
+  // Ratio well below 1 => triangles cancel out, i.e. inconsistent normals / open geometry.
+  const consistencyRatio = sumAbsVolume6 > 0 ? Math.abs(signedVolume6) / sumAbsVolume6 : 1
+  const edgesOpen = triangleCount > 0 ? hasOpenEdges(positions) : false
+
+  const warnings: string[] = []
+  let nonManifold = false
+  if (triangleCount === 0) {
+    warnings.push('No triangles were found in this file.')
+  } else {
+    if (edgesOpen === true) {
+      nonManifold = true
+      warnings.push('This model may have holes or non-manifold edges — the estimate could be off.')
+    } else if (edgesOpen === null && consistencyRatio < 0.8) {
+      nonManifold = true
+      warnings.push('This model is very large and looks like it may have inconsistent surfaces — the estimate could be off.')
+    } else if (consistencyRatio < 0.8) {
+      nonManifold = true
+      warnings.push('This model may have holes or non-manifold edges — the estimate could be off.')
+    }
+  }
+
+  const bboxMm = {
+    x: Number.isFinite(maxX - minX) ? maxX - minX : 0,
+    y: Number.isFinite(maxY - minY) ? maxY - minY : 0,
+    z: Number.isFinite(maxZ - minZ) ? maxZ - minZ : 0,
+  }
+  const minMm = {
+    x: Number.isFinite(minX) ? minX : 0,
+    y: Number.isFinite(minY) ? minY : 0,
+    z: Number.isFinite(minZ) ? minZ : 0,
+  }
+
+  return {
+    volumeMm3,
+    volumeCm3: volumeMm3 / 1000,
+    surfaceAreaMm2,
+    bboxMm,
+    minMm,
+    triangleCount,
+    nonManifold,
+    warnings,
+  }
+}
+
+/** Scale a triangle soup in place by a uniform factor (used for the mm/inch unit toggle). */
+export function scalePositions(positions: Float32Array, factor: number): Float32Array {
+  const out = new Float32Array(positions.length)
+  for (let i = 0; i < positions.length; i++) out[i] = positions[i] * factor
+  return out
+}
+
+export const INCHES_TO_MM = 25.4

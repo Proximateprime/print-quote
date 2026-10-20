@@ -1,0 +1,150 @@
+import { useCallback, useEffect, useState } from 'preact/hooks'
+import { getOrders } from '../../lib/api'
+import { formatMoneyRange } from '../../lib/money'
+import { formatLocalDateTime, formatRelativeTime } from '../../lib/time'
+import type { Order, OrderStatus, Shop } from '../../lib/types'
+import { OrderDetail } from './OrderDetail'
+import { StatusPill } from './StatusPill'
+
+type Filter = 'all' | OrderStatus
+
+const FILTERS: Filter[] = ['all', 'new', 'quoted', 'accepted', 'done']
+
+export function Inbox({ shop }: { shop: Shop }) {
+  const [orders, setOrders] = useState<Order[] | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [filter, setFilter] = useState<Filter>('all')
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
+
+  const load = useCallback(() => {
+    setLoading(true)
+    setError(null)
+    getOrders(shop.id)
+      .then(setOrders)
+      .catch((err) => setError(err instanceof Error ? err.message : 'Could not load orders.'))
+      .finally(() => setLoading(false))
+  }, [shop.id])
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  useEffect(() => {
+    function onFocus() {
+      load()
+    }
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [load])
+
+  const shopUrl = `${location.origin}/s/${shop.slug}`
+
+  function copyLink() {
+    navigator.clipboard?.writeText(shopUrl).then(() => {
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    })
+  }
+
+  const counts = {
+    all: orders?.length ?? 0,
+    new: orders?.filter((o) => o.status === 'new').length ?? 0,
+    quoted: orders?.filter((o) => o.status === 'quoted').length ?? 0,
+    accepted: orders?.filter((o) => o.status === 'accepted').length ?? 0,
+    done: orders?.filter((o) => o.status === 'done').length ?? 0,
+  }
+
+  const visible = (orders ?? []).filter((o) => filter === 'all' || o.status === filter)
+  const selected = visible.find((o) => o.id === selectedId) ?? orders?.find((o) => o.id === selectedId) ?? null
+
+  return (
+    <div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.5rem' }}>
+        <div role="tablist" aria-label="Filter by status" class="chip-row">
+          {FILTERS.map((f) => (
+            <button key={f} type="button" class="chip" role="tab" aria-selected={filter === f} onClick={() => setFilter(f)}>
+              {f === 'all' ? 'All' : f[0].toUpperCase() + f.slice(1)} ({counts[f]})
+            </button>
+          ))}
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" onClick={load}>
+          Refresh
+        </button>
+      </div>
+
+      {loading && !orders && (
+        <div>
+          <div class="skeleton" style={{ height: 72, marginBottom: '0.5rem' }} />
+          <div class="skeleton" style={{ height: 72, marginBottom: '0.5rem' }} />
+          <div class="skeleton" style={{ height: 72 }} />
+        </div>
+      )}
+
+      {error && <div class="banner banner-error">{error}</div>}
+
+      {orders && orders.length === 0 && (
+        <div class="empty-state card">
+          <h3>No requests yet</h3>
+          <p>Share your link to get your first request.</p>
+          <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+            <code>{shopUrl}</code>
+            <button type="button" class="btn btn-secondary btn-sm" onClick={copyLink}>
+              {copied ? 'Copied!' : 'Copy link'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {orders && orders.length > 0 && visible.length === 0 && <p class="hint">No orders with this status.</p>}
+
+      <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+        {visible.map((order) => (
+          <li key={order.id}>
+            <button
+              type="button"
+              class="card"
+              style={{ width: '100%', textAlign: 'left', padding: '0.9rem 1.1rem', display: 'flex', justifyContent: 'space-between', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'center' }}
+              onClick={() => setSelectedId(order.id)}
+            >
+              <div>
+                <div style={{ fontWeight: 700, color: 'var(--text-h)' }}>{order.customer_name}</div>
+                <div class="hint">
+                  {order.material}
+                  {order.color ? ` · ${order.color}` : ''} · Qty {order.quantity}
+                </div>
+                <div class="hint" title={formatLocalDateTime(order.created_at)}>
+                  {formatRelativeTime(order.created_at)}
+                </div>
+              </div>
+              <div style={{ textAlign: 'right' }}>
+                <div style={{ fontWeight: 700 }}>
+                  {order.est_price_low != null && order.est_price_high != null
+                    ? formatMoneyRange(order.est_price_low, order.est_price_high, shop.currency)
+                    : '—'}
+                </div>
+                <StatusPill status={order.status} />
+              </div>
+            </button>
+          </li>
+        ))}
+      </ul>
+
+      {selected && (
+        <OrderDetail
+          shop={shop}
+          order={selected}
+          onClose={() => setSelectedId(null)}
+          onUpdated={(updated) => {
+            setOrders((prev) => (prev ? prev.map((o) => (o.id === updated.id ? updated : o)) : prev))
+          }}
+          onDeleted={(id) => {
+            setOrders((prev) => (prev ? prev.filter((o) => o.id !== id) : prev))
+            setSelectedId(null)
+          }}
+        />
+      )}
+    </div>
+  )
+}
