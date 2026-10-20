@@ -1,12 +1,40 @@
 import type { Session } from '@supabase/supabase-js'
+import { friendlyAuthErrorMessage } from './authError'
 import { supabase } from './supabase'
+
+export class AuthActionError extends Error {
+  friendly: string
+  constructor(message: string, friendly: string) {
+    super(message)
+    this.friendly = friendly
+  }
+}
+
+function orThrow(error: { message: string } | null): void {
+  if (error) throw new AuthActionError(error.message, friendlyAuthErrorMessage(error.message))
+}
 
 export async function sendMagicLink(email: string): Promise<void> {
   const { error } = await supabase.auth.signInWithOtp({
     email,
     options: { emailRedirectTo: `${location.origin}/dashboard` },
   })
-  if (error) throw error
+  orThrow(error)
+}
+
+/** Alongside the magic link, sellers can also sign up with a password (see src/pages/Login.tsx). */
+export async function signUpWithPassword(email: string, password: string): Promise<void> {
+  const { error } = await supabase.auth.signUp({
+    email,
+    password,
+    options: { emailRedirectTo: `${location.origin}/dashboard` },
+  })
+  orThrow(error)
+}
+
+export async function signInWithPassword(email: string, password: string): Promise<void> {
+  const { error } = await supabase.auth.signInWithPassword({ email, password })
+  orThrow(error)
 }
 
 export async function signOut(): Promise<void> {

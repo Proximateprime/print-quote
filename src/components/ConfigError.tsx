@@ -1,5 +1,17 @@
-/** Shown instead of crashing when VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY are missing. */
+/**
+ * Shown instead of crashing when VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY are missing.
+ * Detailed setup instructions only ever render in dev builds; a production build (which should
+ * never actually ship without these vars) shows a plain, non-technical message instead.
+ */
 export function ConfigError() {
+  if (!import.meta.env.DEV) {
+    return (
+      <div class="container-narrow empty-state" style={{ paddingTop: '4rem' }}>
+        <h1>This page is having trouble loading</h1>
+        <p>Please try again in a minute.</p>
+      </div>
+    )
+  }
   return (
     <div class="container-narrow" style={{ padding: '4rem 1.25rem', textAlign: 'center' }}>
       <h1>Configuration needed</h1>

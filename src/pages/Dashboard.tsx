@@ -6,15 +6,20 @@ import { SettingsTab } from '../components/dashboard/SettingsTab'
 import { ShareTab } from '../components/dashboard/ShareTab'
 import { ConfigError } from '../components/ConfigError'
 import { Wordmark } from '../components/Brand'
+import { Footer } from '../components/Footer'
 import { getSession, onAuthStateChange, signOut } from '../lib/auth'
+import { friendlyHashErrorMessage, parseAuthHashError } from '../lib/authError'
 import { getMyShop } from '../lib/api'
+import { dashboardMeta, useDocumentMeta } from '../lib/meta'
 import type { RouteProps } from '../lib/routeProps'
 import { isSupabaseConfigured } from '../lib/supabase'
 import type { Shop } from '../lib/types'
+import { FETCH_TIMEOUT_MS, withTimeout } from '../lib/withTimeout'
 
 type Tab = 'inbox' | 'settings' | 'share'
 
 export function Dashboard(_props: RouteProps) {
+  useDocumentMeta(dashboardMeta())
   const [authState, setAuthState] = useState<'loading' | 'authed' | 'anon'>('loading')
   const [userId, setUserId] = useState<string | null>(null)
   const [shop, setShop] = useState<Shop | null>(null)
@@ -43,13 +48,20 @@ export function Dashboard(_props: RouteProps) {
   }, [])
 
   useEffect(() => {
-    if (authState === 'anon') route('/login', true)
+    if (authState !== 'anon') return
+    // A bad/expired magic link redirects here (emailRedirectTo) with an error hash — surface it
+    // on /login instead of silently bouncing the visitor with no explanation.
+    const hashError = parseAuthHashError(location.hash)
+    if (hashError) {
+      route(`/login?authError=${encodeURIComponent(friendlyHashErrorMessage(hashError))}`, true)
+    } else {
+      route('/login', true)
+    }
   }, [authState])
 
-  useEffect(() => {
-    if (authState !== 'authed' || !userId) return
+  function loadShop(ownerId: string) {
     setShopState('loading')
-    getMyShop(userId)
+    withTimeout(getMyShop(ownerId), FETCH_TIMEOUT_MS)
       .then((s) => {
         if (s) {
           setShop(s)
@@ -59,6 +71,12 @@ export function Dashboard(_props: RouteProps) {
         }
       })
       .catch(() => setShopState('error'))
+  }
+
+  useEffect(() => {
+    if (authState !== 'authed' || !userId) return
+    loadShop(userId)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authState, userId])
 
   if (!isSupabaseConfigured) return <ConfigError />
@@ -78,7 +96,11 @@ export function Dashboard(_props: RouteProps) {
     return (
       <div class="container-narrow empty-state">
         <h1>Something went wrong</h1>
-        <p>We couldn't load your shop. Please refresh the page.</p>
+        <p>Your shop didn't load.</p>
+        <button type="button" class="btn btn-primary" onClick={() => userId && loadShop(userId)}>
+          Retry
+        </button>
+        <Footer />
       </div>
     )
   }
@@ -117,6 +139,7 @@ export function Dashboard(_props: RouteProps) {
         {tab === 'settings' && <SettingsTab shop={shop} onUpdated={setShop} />}
         {tab === 'share' && <ShareTab shop={shop} />}
       </div>
+      <Footer />
     </div>
   )
 }
