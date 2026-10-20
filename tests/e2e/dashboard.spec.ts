@@ -51,7 +51,8 @@ test.describe('Dashboard', () => {
     })
 
     await page.goto('/dashboard')
-    await expect(page.getByText(/share your link to get your first request/i)).toBeVisible()
+    await expect(page.getByText(/share your link to get your first one/i)).toBeVisible()
     await expect(page.getByText(`${new URL(page.url()).origin}/s/test-shop`)).toBeVisible()
+    await expect(page.getByRole('link', { name: /view the example shop/i })).toHaveAttribute('href', '/s/example')
   })
 })

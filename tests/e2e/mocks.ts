@@ -22,24 +22,52 @@ export const TEST_SHOP = {
   name: '3D Solutions',
   tagline: 'Fast, friendly prints in PETG and TPU',
   logo_url: null,
+  brand_color: '#E8590C',
+  gallery: [] as Array<{ url: string; caption?: string | null }>,
   currency: 'USD',
   materials: [
-    { id: 'pla', name: 'PLA', type: 'PLA', pricePerKg: 20, densityGCm3: 1.24, speedMultiplier: 1, colors: ['Black', 'White'], enabled: true },
-    { id: 'petg', name: 'PETG', type: 'PETG', pricePerKg: 22, densityGCm3: 1.27, speedMultiplier: 0.8, colors: ['Black', 'Clear'], enabled: true },
+    { id: 'pla', name: 'PLA', type: 'PLA', pricePerKg: 20, densityGCm3: 1.24, speedMultiplier: 1, colors: [{ name: 'Black', hex: '#0b0b0e' }, { name: 'White', hex: '#ffffff' }], enabled: true },
+    { id: 'petg', name: 'PETG', type: 'PETG', pricePerKg: 22, densityGCm3: 1.27, speedMultiplier: 0.8, colors: [{ name: 'Black', hex: '#0b0b0e' }, { name: 'Clear' }], enabled: true },
   ],
   machine_rate_per_hour: 1.5,
   volumetric_flow_mm3_s: 8,
   default_infill_pct: 15,
+  infill_choices: [10, 15, 20, 40, 100],
+  layer_height_choices: [
+    { mm: 0.12, multiplier: 1.3, label: 'Fine (0.12 mm)' },
+    { mm: 0.2, multiplier: 1, label: 'Standard (0.2 mm)' },
+    { mm: 0.28, multiplier: 0.75, label: 'Draft (0.28 mm)' },
+  ],
+  default_layer_height_mm: 0.2,
   wall_factor: 0.25,
   setup_fee: 3,
   labor_per_order: 0,
   markup_pct: 30,
   min_order: 10,
   range_spread_pct: 15,
+  max_quantity: 100,
+  turnaround_options: [
+    { id: 'standard', label: 'Standard (5-7 days)', surchargePct: 0, surchargeFlat: 0 },
+    { id: 'rush', label: 'Rush (2 days)', surchargePct: 25, surchargeFlat: 0 },
+  ],
   shipping_options: [
     { id: 'pickup', label: 'Local pickup', price: 0 },
     { id: 'standard', label: 'Standard shipping', price: 8 },
   ],
+  field_visibility: {
+    material: true,
+    color: true,
+    infill: true,
+    layerHeight: true,
+    quantity: true,
+    turnaround: true,
+    shipping: true,
+    neededBy: true,
+    phone: true,
+    notes: true,
+    modelStats: true,
+    priceDisplay: 'range' as const,
+  },
   max_file_mb: 50,
   contact_note: 'Usually replies within a day.',
   is_published: true,
@@ -63,6 +91,10 @@ export function makeOrder(overrides: Partial<Record<string, unknown>> = {}) {
     color: 'Black',
     quantity: 2,
     infill_pct: 15,
+    layer_height_mm: 0.2,
+    turnaround_option: 'Standard (5-7 days)',
+    turnaround_surcharge: 0,
+    needed_by: null,
     shipping_option: 'Local pickup',
     customer_notes: 'Please print fast!',
     file_path: `${TEST_SHOP.id}/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/model.stl`,
@@ -99,8 +131,10 @@ export async function mockOwnerShop(page: Page, shop: typeof TEST_SHOP) {
   await page.route('**/rest/v1/pq_shops**', async (route) => {
     const method = route.request().method()
     if (method === 'GET') await json(route, 200, [shop])
-    else if (method === 'PATCH') await json(route, 200, [shop])
-    else await json(route, 200, [shop])
+    else if (method === 'PATCH') {
+      const patch = route.request().postDataJSON() as Record<string, unknown>
+      await json(route, 200, [{ ...shop, ...patch }])
+    } else await json(route, 200, [shop])
   })
 }
 
@@ -137,6 +171,20 @@ export async function mockStorageUploads(page: Page) {
       await route.fulfill({ status: 200, contentType: 'application/octet-stream', body: Buffer.from('fake-file-contents') })
     } else {
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ Key: 'ok' }) })
+    }
+  })
+}
+
+type FeedbackOutcome = 'success' | 'error'
+
+/** Mocks POST /rest/v1/app_feedback used by the "What else do you need?" form. */
+export async function mockFeedback(page: Page, outcome: FeedbackOutcome = 'success') {
+  await page.route('**/rest/v1/app_feedback**', async (route) => {
+    if (route.request().method() !== 'POST') return json(route, 200, []);
+    if (outcome === 'error') {
+      await json(route, 400, { message: 'rate_limited: too many feedback submissions, try again in a minute', code: 'P0001' })
+    } else {
+      await route.fulfill({ status: 201, contentType: 'application/json', body: '' })
     }
   })
 }

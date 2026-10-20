@@ -20,6 +20,35 @@ const SHOP_NAME = 'Smoke Test Prints'
 const CUSTOMER_NAME = 'Jarvis Smoke Test'
 const CUSTOMER_EMAIL = 'smoke-test@example.com'
 const FIXTURE_PATH = 'tests/fixtures/cube20mm-binary.stl'
+const BRAND_COLOR = '#0F766E'
+const CUSTOM_MATERIAL_NAME = 'Silk PLA Gold'
+
+/** Registers console + CSP-violation listeners on a page; call assertNoCspViolations() after navigation/actions. */
+function watchForCsp(page: import('@playwright/test').Page) {
+  const consoleErrors: string[] = []
+  page.on('console', (msg) => {
+    // Netlify's own injected free-tier HUD badge (about:srcdoc iframe) is not part of this app;
+    // its inline script hash is explicitly allow-listed in netlify.toml, so it should not violate.
+    if (msg.type() === 'error' && msg.location().url !== 'about:srcdoc') consoleErrors.push(msg.text())
+  })
+  page.on('pageerror', (err) => consoleErrors.push(err.message))
+  return {
+    consoleErrors,
+    async installCspListener() {
+      await page.addInitScript(() => {
+        ;(window as unknown as { __csp: string[] }).__csp = []
+        window.addEventListener('securitypolicyviolation', (e) => {
+          ;(window as unknown as { __csp: string[] }).__csp.push(`${e.violatedDirective}: ${e.blockedURI}`)
+        })
+      })
+    },
+    async assertNoCspViolations() {
+      const violations = await page.evaluate(() => (window as unknown as { __csp?: string[] }).__csp ?? [])
+      expect(violations, 'no CSP violations').toEqual([])
+      expect(consoleErrors.filter((e) => /content security policy|refused to/i.test(e)), 'no CSP-related console errors').toEqual([])
+    },
+  }
+}
 
 test.describe('Live smoke test (real Supabase backend)', () => {
   test.describe.configure({ mode: 'serial' })
@@ -130,34 +159,47 @@ test.describe('Live smoke test (real Supabase backend)', () => {
       await page.locator('#shop_name').fill(SHOP_NAME)
       await page.locator('#shop_slug').fill('')
       await page.locator('#shop_slug').fill(SLUG)
-      await expect(page.getByText(/available!/i)).toBeVisible({ timeout: 15_000 })
+      await expect(page.getByText(/available\./i)).toBeVisible({ timeout: 15_000 })
       await page.getByRole('button', { name: 'Next' }).click() // -> Materials
       await page.getByRole('button', { name: 'Next' }).click() // -> Pricing
       await page.getByRole('button', { name: 'Next' }).click() // -> Shipping
       await page.getByRole('button', { name: 'Next' }).click() // -> Review & publish
       await page.getByRole('button', { name: /publish my shop/i }).click()
       await expect(page.getByRole('tab', { name: 'Inbox' })).toBeVisible({ timeout: 20_000 })
+      await settingsTabButton.click()
     } else {
       await settingsTabButton.click()
       await page.locator('#s_name').fill(SHOP_NAME)
       await page.locator('#s_slug').fill(SLUG)
       const publishedCheckbox = page.getByLabel(/published \(visible to customers\)/i)
       if (!(await publishedCheckbox.isChecked())) await publishedCheckbox.check()
-      await page.getByRole('button', { name: /save settings/i }).click()
-      await expect(page.getByText('Saved!')).toBeVisible({ timeout: 15_000 })
     }
+
+    // ---- Seller: set a brand color, add a custom material, and confirm a rush + layer-height choice exist ----
+    await page.locator('#s_brand_color').fill(BRAND_COLOR)
+    await page.getByRole('button', { name: '+ Add material' }).click()
+    const newMaterialName = page.locator('fieldset').last().locator('input[type=text]').first()
+    await newMaterialName.fill(CUSTOM_MATERIAL_NAME)
+    const newMaterialPrice = page.locator('fieldset').last().getByLabel('$ / kg')
+    await newMaterialPrice.fill('28')
+    const newMaterialDensity = page.locator('fieldset').last().getByLabel('Density g/cm³')
+    await newMaterialDensity.fill('1.24')
+    await expect(page.getByText(/turnaround options/i)).toBeVisible()
+    await expect(page.getByText(/layer height choices/i)).toBeVisible()
+
+    await page.getByRole('button', { name: /save settings/i }).click()
+    await expect(page.getByText('Saved.')).toBeVisible({ timeout: 15_000 })
 
     // ---- Customer: submit a real quote request from a fresh, unauthenticated context ----
     const customerContext = await browser.newContext()
     const customerPage = await customerContext.newPage()
-    const customerErrors: string[] = []
-    customerPage.on('console', (msg) => {
-      // Ignore Netlify's own injected HUD iframe (about:srcdoc), which isn't part of this app.
-      if (msg.type() === 'error' && msg.location().url !== 'about:srcdoc') customerErrors.push(msg.text())
-    })
-    customerPage.on('pageerror', (err) => customerErrors.push(err.message))
+    const customerCsp = watchForCsp(customerPage)
+    await customerCsp.installCspListener()
     await customerPage.goto(`/s/${SLUG}`)
     await expect(customerPage.getByRole('heading', { name: SHOP_NAME })).toBeVisible({ timeout: 20_000 })
+
+    // The shop's brand color should drive the primary button background.
+    await expect(customerPage.getByRole('button', { name: /send quote request/i })).toHaveCSS('background-color', 'rgb(15, 118, 110)')
 
     await customerPage.setInputFiles('input[type=file]', FIXTURE_PATH)
     await expect(customerPage.locator('.price-box .amount')).toBeVisible({ timeout: 20_000 })
@@ -165,11 +207,16 @@ test.describe('Live smoke test (real Supabase backend)', () => {
     await expect(customerPage.locator('.viewer-canvas-host canvas')).toBeVisible({ timeout: 20_000 })
     await expect(customerPage.getByText('8.00 cm³')).toBeVisible()
 
+    // The custom material and its rush/layer-height options must be selectable.
+    await customerPage.locator('#material').selectOption({ label: CUSTOM_MATERIAL_NAME })
+    await customerPage.locator('#turnaround').selectOption('rush')
+    await customerPage.locator('#layer_height').selectOption('0.12')
+
     await customerPage.locator('#customer_name').fill(CUSTOMER_NAME)
     await customerPage.locator('#customer_email').fill(CUSTOMER_EMAIL)
     await customerPage.getByRole('button', { name: /send quote request/i }).click()
     await expect(customerPage.getByRole('heading', { name: /request sent/i })).toBeVisible({ timeout: 30_000 })
-    expect(customerErrors.filter((e) => /content security policy|refused to/i.test(e)), 'no CSP violations').toEqual([])
+    await customerCsp.assertNoCspViolations()
     await customerContext.close()
 
     // ---- Seller: find the new order in the inbox ----
@@ -185,6 +232,10 @@ test.describe('Live smoke test (real Supabase backend)', () => {
     await expect(dialog.locator('canvas')).toBeVisible({ timeout: 20_000 })
     await expect(dialog.getByText(/could not load the 3d preview/i)).toHaveCount(0)
     await expect(dialog.getByRole('button', { name: 'new', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    // The customer's material/turnaround/layer-height choices must show in the order detail.
+    await expect(dialog.getByText(CUSTOM_MATERIAL_NAME)).toBeVisible()
+    await expect(dialog.getByText(/rush/i)).toBeVisible()
+    await expect(dialog.getByText('0.12 mm')).toBeVisible()
 
     // ---- Seller: quote the order and verify the download link works ----
     await dialog.getByRole('button', { name: 'quoted', exact: true }).click()
@@ -212,24 +263,25 @@ test.describe('Live smoke test (real Supabase backend)', () => {
     const publishedCheckbox = page.getByLabel(/published \(visible to customers\)/i)
     if (await publishedCheckbox.isChecked()) await publishedCheckbox.uncheck()
     await page.getByRole('button', { name: /save settings/i }).click()
-    await expect(page.getByText('Saved!')).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByText('Saved.')).toBeVisible({ timeout: 15_000 })
   })
 
   test('public pages render on the real backend without console/CSP errors (read-only)', async ({ page }) => {
-    const errors: string[] = []
-    page.on('console', (msg) => {
-      if (msg.type() === 'error' && msg.location().url !== 'about:srcdoc') errors.push(msg.text())
-    })
-    page.on('pageerror', (err) => errors.push(err.message))
+    const csp = watchForCsp(page)
+    await csp.installCspListener()
     await page.goto('/')
-    await expect(page.getByRole('heading', { name: /your 3d-print quote link/i })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /stop pricing prints in your dms/i })).toBeVisible()
     await page.goto('/login')
     await expect(page.locator('input[type=email]')).toBeVisible()
+    await page.goto('/privacy')
+    await expect(page.getByRole('heading', { name: 'Privacy' })).toBeVisible()
+    await page.goto('/s/example')
+    await expect(page.getByRole('heading', { name: 'Example Print Co.' })).toBeVisible()
     await page.goto('/s/this-shop-does-not-exist-xyz')
     await expect(page.getByRole('heading', { name: /page not found/i })).toBeVisible({ timeout: 20_000 })
     // The unpublished smoke-test shop must not be visible to anonymous visitors.
     await page.goto(`/s/${SLUG}`)
     await expect(page.getByRole('heading', { name: /page not found/i })).toBeVisible({ timeout: 20_000 })
-    expect(errors.filter((e) => /content security policy|refused to|uncaught/i.test(e))).toEqual([])
+    await csp.assertNoCspViolations()
   })
 })
