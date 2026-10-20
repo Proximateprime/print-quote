@@ -51,15 +51,22 @@ export function estimatePrice(input: PricingInput): PricingResult {
     rangeSpreadPct,
   } = input
 
+  const layerHeightMultiplier = input.layerHeightMultiplier && input.layerHeightMultiplier > 0 ? input.layerHeightMultiplier : 1
+  const turnaroundSurchargePct = Math.max(0, input.turnaroundSurchargePct ?? 0)
+  const turnaroundSurchargeFlat = Math.max(0, input.turnaroundSurchargeFlat ?? 0)
+
   const weightGPerUnit = weightGrams(effVol, material.densityGCm3)
-  const printTimeHPerUnit = printTimeHours(effVol, volumetricFlowMm3S, material.speedMultiplier)
+  const printTimeHPerUnit = printTimeHours(effVol, volumetricFlowMm3S, material.speedMultiplier) * layerHeightMultiplier
 
   const materialCostPerUnit = (weightGPerUnit / 1000) * material.pricePerKg
   const machineCostPerUnit = printTimeHPerUnit * machineRatePerHour
   const perUnitCost = materialCostPerUnit + machineCostPerUnit
 
   const markedUp = perUnitCost * quantity * (1 + markupPct / 100)
-  const subtotal = markedUp + setupFee + laborPerOrder
+  const beforeTurnaround = markedUp + setupFee + laborPerOrder
+  const turnaroundAmount = beforeTurnaround * (turnaroundSurchargePct / 100) + turnaroundSurchargeFlat
+  const subtotal = beforeTurnaround + turnaroundAmount
+  const minOrderApplied = subtotal < minOrder
   const total = Math.max(subtotal, minOrder) + shippingPrice
 
   const spread = Math.max(0, rangeSpreadPct) / 100
@@ -74,6 +81,8 @@ export function estimatePrice(input: PricingInput): PricingResult {
     total: roundMoney(total),
     low: roundMoney(low),
     high: roundMoney(high),
+    minOrderApplied,
+    turnaroundAmount: roundMoney(turnaroundAmount),
   }
 }
 

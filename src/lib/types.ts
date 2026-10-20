@@ -1,4 +1,12 @@
-/** Shared domain types mirroring the pq_shops / pq_orders schema (supabase/migrations/0001_print_quote.sql). */
+/**
+ * Shared domain types mirroring the pq_shops / pq_orders schema
+ * (supabase/migrations/0001_print_quote.sql through 0004_customization.sql).
+ */
+
+export interface MaterialColor {
+  name: string
+  hex?: string | null
+}
 
 export interface Material {
   id: string
@@ -7,7 +15,7 @@ export interface Material {
   pricePerKg: number
   densityGCm3: number
   speedMultiplier: number
-  colors: string[]
+  colors: MaterialColor[]
   enabled: boolean
 }
 
@@ -18,6 +26,43 @@ export interface ShippingOption {
   note?: string
 }
 
+export interface GalleryImage {
+  url: string
+  caption?: string | null
+}
+
+export interface LayerHeightChoice {
+  mm: number
+  /** Multiplier applied to print time: finer layers (smaller mm) take longer, so > 1. */
+  multiplier: number
+  label?: string
+}
+
+export interface TurnaroundOption {
+  id: string
+  label: string
+  surchargePct: number
+  surchargeFlat: number
+}
+
+export type PriceDisplay = 'range' | 'single' | 'hidden'
+
+/** Controls which optional fields/sections the customer page shows; hidden ones use the shop default. */
+export interface FieldVisibility {
+  material: boolean
+  color: boolean
+  infill: boolean
+  layerHeight: boolean
+  quantity: boolean
+  turnaround: boolean
+  shipping: boolean
+  neededBy: boolean
+  phone: boolean
+  notes: boolean
+  modelStats: boolean
+  priceDisplay: PriceDisplay
+}
+
 export interface Shop {
   id: string
   owner_id: string
@@ -25,18 +70,26 @@ export interface Shop {
   name: string
   tagline: string | null
   logo_url: string | null
+  brand_color: string
+  gallery: GalleryImage[]
   currency: string
   materials: Material[]
   machine_rate_per_hour: number
   volumetric_flow_mm3_s: number
   default_infill_pct: number
+  infill_choices: number[]
+  layer_height_choices: LayerHeightChoice[]
+  default_layer_height_mm: number
   wall_factor: number
   setup_fee: number
   labor_per_order: number
   markup_pct: number
   min_order: number
   range_spread_pct: number
+  max_quantity: number
+  turnaround_options: TurnaroundOption[]
   shipping_options: ShippingOption[]
+  field_visibility: FieldVisibility
   max_file_mb: number
   contact_note: string | null
   is_published: boolean
@@ -70,6 +123,10 @@ export interface Order {
   color: string | null
   quantity: number
   infill_pct: number | null
+  layer_height_mm: number | null
+  turnaround_option: string | null
+  turnaround_surcharge: number | null
+  needed_by: string | null
   shipping_option: string | null
   customer_notes: string | null
   file_path: string
@@ -98,6 +155,10 @@ export type OrderInsert = Pick<
   | 'color'
   | 'quantity'
   | 'infill_pct'
+  | 'layer_height_mm'
+  | 'turnaround_option'
+  | 'turnaround_surcharge'
+  | 'needed_by'
   | 'shipping_option'
   | 'customer_notes'
   | 'file_path'
@@ -134,6 +195,12 @@ export interface PricingInput {
   markupPct: number
   minOrder: number
   rangeSpreadPct: number
+  /** Applied to per-unit print time; finer layer heights print slower. Defaults to 1. */
+  layerHeightMultiplier?: number
+  /** Percent added on top of (marked-up cost + setup + labor) for a chosen turnaround option. Defaults to 0. */
+  turnaroundSurchargePct?: number
+  /** Flat amount added for a chosen turnaround option. Defaults to 0. */
+  turnaroundSurchargeFlat?: number
 }
 
 export interface PricingResult {
@@ -144,4 +211,11 @@ export interface PricingResult {
   total: number
   low: number
   high: number
+  /** True when the subtotal (before shipping) was raised to the shop's minimum order. */
+  minOrderApplied: boolean
+  /** The $ amount added by the chosen turnaround surcharge (0 if none). */
+  turnaroundAmount: number
 }
+
+export const SUPPORTED_CURRENCIES = ['USD', 'EUR', 'GBP', 'CAD', 'AUD'] as const
+export type SupportedCurrency = (typeof SUPPORTED_CURRENCIES)[number]

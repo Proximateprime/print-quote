@@ -9,7 +9,7 @@ const material: Material = {
   pricePerKg: 20,
   densityGCm3: 1,
   speedMultiplier: 1,
-  colors: ['Black'],
+  colors: [{ name: 'Black' }],
   enabled: true,
 }
 
@@ -141,6 +141,57 @@ describe('estimatePrice', () => {
       basePricing({ effectiveVolumeMm3: effectiveVolumeMm3(8000, 0.25, 100), minOrder: 0 }),
     )
     expect(zeroInfill.total).toBeLessThan(fullInfill.total)
+  })
+})
+
+describe('layer height multiplier', () => {
+  it('a finer layer height (multiplier > 1) increases print time and cost', () => {
+    const standard = estimatePrice(basePricing({ effectiveVolumeMm3: 8000, machineRatePerHour: 10, minOrder: 0 }))
+    const fine = estimatePrice(basePricing({ effectiveVolumeMm3: 8000, machineRatePerHour: 10, minOrder: 0, layerHeightMultiplier: 1.3 }))
+    expect(fine.printTimeHPerUnit).toBeCloseTo(standard.printTimeHPerUnit * 1.3, 1)
+    expect(fine.total).toBeGreaterThan(standard.total)
+  })
+
+  it('defaults to a multiplier of 1 when omitted or invalid', () => {
+    const omitted = estimatePrice(basePricing({ effectiveVolumeMm3: 8000 }))
+    const zero = estimatePrice(basePricing({ effectiveVolumeMm3: 8000, layerHeightMultiplier: 0 }))
+    const negative = estimatePrice(basePricing({ effectiveVolumeMm3: 8000, layerHeightMultiplier: -1 }))
+    expect(zero.printTimeHPerUnit).toBe(omitted.printTimeHPerUnit)
+    expect(negative.printTimeHPerUnit).toBe(omitted.printTimeHPerUnit)
+  })
+})
+
+describe('turnaround surcharge', () => {
+  it('a percent surcharge raises the subtotal proportionally to cost + setup + labor', () => {
+    const base = estimatePrice(basePricing({ effectiveVolumeMm3: 8000, machineRatePerHour: 10, setupFee: 5, minOrder: 0 }))
+    const rushed = estimatePrice(basePricing({ effectiveVolumeMm3: 8000, machineRatePerHour: 10, setupFee: 5, minOrder: 0, turnaroundSurchargePct: 25 }))
+    expect(rushed.total).toBeCloseTo(base.total * 1.25, 1)
+    expect(rushed.turnaroundAmount).toBeCloseTo(base.total * 0.25, 1)
+  })
+
+  it('a flat surcharge adds a fixed amount', () => {
+    const base = estimatePrice(basePricing({ effectiveVolumeMm3: 8000, machineRatePerHour: 10, minOrder: 0 }))
+    const rushed = estimatePrice(basePricing({ effectiveVolumeMm3: 8000, machineRatePerHour: 10, minOrder: 0, turnaroundSurchargeFlat: 7 }))
+    expect(rushed.total).toBeCloseTo(base.total + 7, 2)
+    expect(rushed.turnaroundAmount).toBeCloseTo(7, 2)
+  })
+
+  it('negative surcharges are clamped to zero', () => {
+    const base = estimatePrice(basePricing({ effectiveVolumeMm3: 8000, machineRatePerHour: 10, minOrder: 0 }))
+    const stillBase = estimatePrice(basePricing({ effectiveVolumeMm3: 8000, machineRatePerHour: 10, minOrder: 0, turnaroundSurchargePct: -10, turnaroundSurchargeFlat: -5 }))
+    expect(stillBase.total).toBe(base.total)
+  })
+})
+
+describe('minOrderApplied', () => {
+  it('is true when the subtotal was raised to the minimum order', () => {
+    const result = estimatePrice(basePricing({ effectiveVolumeMm3: 10, minOrder: 10 }))
+    expect(result.minOrderApplied).toBe(true)
+  })
+
+  it('is false when the subtotal already clears the minimum order', () => {
+    const result = estimatePrice(basePricing({ effectiveVolumeMm3: 8000, machineRatePerHour: 50, minOrder: 1 }))
+    expect(result.minOrderApplied).toBe(false)
   })
 })
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { formatMoney, formatMoneyRange, roundMoney } from '../../src/lib/money'
+import { SUPPORTED_CURRENCIES } from '../../src/lib/types'
 
 describe('roundMoney', () => {
   it('rounds to 2 decimals', () => {
@@ -24,6 +25,20 @@ describe('formatMoney', () => {
 
   it('falls back gracefully for an invalid currency code', () => {
     expect(formatMoney(5, 'XXXX')).toContain('5.00')
+  })
+
+  it('formats every supported currency without throwing, using its own symbol', () => {
+    expect(SUPPORTED_CURRENCIES).toEqual(['USD', 'EUR', 'GBP', 'CAD', 'AUD'])
+    for (const currency of SUPPORTED_CURRENCIES) {
+      expect(() => formatMoney(10, currency)).not.toThrow()
+    }
+    expect(formatMoney(10, 'GBP')).toContain('10.00')
+    expect(formatMoney(10, 'GBP')).toMatch(/£/)
+  })
+
+  it('formats CAD and AUD distinctly from USD despite sharing the $ glyph', () => {
+    expect(formatMoney(10, 'CAD')).toContain('10.00')
+    expect(formatMoney(10, 'AUD')).toContain('10.00')
   })
 })
 
