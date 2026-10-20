@@ -1,18 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { ApiError, insertOrder, uploadModelFileWithProgress } from '../lib/api'
 import { getShopBySlug } from '../lib/api'
+import { contrastTextColor, darken, tint } from '../lib/color'
+import { EXAMPLE_SHOP, EXAMPLE_SLUG } from '../lib/exampleShop'
 import { formatMoneyRange, formatMoney } from '../lib/money'
 import { INCHES_TO_MM, scalePositions } from '../lib/mesh/analyze'
+import { shopMeta, useDocumentMeta } from '../lib/meta'
 import { parseModelFile } from '../lib/parseClient'
 import { estimatePrice, effectiveVolumeMm3 } from '../lib/pricing'
-import { INFILL_PRESETS } from '../lib/presets'
 import type { RouteProps } from '../lib/routeProps'
+import { isSupabaseConfigured } from '../lib/supabase'
 import type { FieldErrors } from '../lib/validate'
 import { sanitizeFileName, validateOrderForm } from '../lib/validate'
 import type { BBoxMm, MeshStats, Shop } from '../lib/types'
 import { isWebglSupported, Viewer } from '../viewer/Viewer'
+import { ConfigError } from '../components/ConfigError'
+import { Footer } from '../components/Footer'
 import { NotFound } from './NotFound'
-import { CubeMark } from '../components/Brand'
+import { DropletMark } from '../components/Brand'
+import { FETCH_TIMEOUT_MS, withTimeout } from '../lib/withTimeout'
 
 type Unit = 'mm' | 'in'
 
@@ -21,14 +27,20 @@ interface ShopPageProps extends RouteProps {
 }
 
 export function ShopPage({ slug }: ShopPageProps) {
-  const [shop, setShop] = useState<Shop | null>(null)
-  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'not-found' | 'error'>('loading')
+  const isExample = slug === EXAMPLE_SLUG
+  const [shop, setShop] = useState<Shop | null>(isExample ? EXAMPLE_SHOP : null)
+  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'not-found' | 'error'>(isExample ? 'ready' : 'loading')
+  const [retryToken, setRetryToken] = useState(0)
 
   useEffect(() => {
     let cancelled = false
-    if (!slug) return
+    if (isExample || !slug) return
+    if (!isSupabaseConfigured) {
+      setLoadState('error')
+      return
+    }
     setLoadState('loading')
-    getShopBySlug(slug)
+    withTimeout(getShopBySlug(slug), FETCH_TIMEOUT_MS)
       .then((s) => {
         if (cancelled) return
         if (!s) setLoadState('not-found')
@@ -43,7 +55,11 @@ export function ShopPage({ slug }: ShopPageProps) {
     return () => {
       cancelled = true
     }
-  }, [slug])
+  }, [slug, isExample, retryToken])
+
+  if (!isExample && !isSupabaseConfigured) {
+    return <ConfigError />
+  }
 
   if (loadState === 'loading') {
     return (
@@ -54,21 +70,44 @@ export function ShopPage({ slug }: ShopPageProps) {
       </div>
     )
   }
-  if (loadState === 'not-found') return <NotFound />
+  if (loadState === 'not-found') return <NotFound isShopRoute />
   if (loadState === 'error' || !shop) {
     return (
-      <div class="container-narrow empty-state" style={{ paddingTop: '4rem' }}>
-        <h1>Something went wrong</h1>
-        <p>We couldn't load this shop. Please refresh and try again.</p>
-      </div>
+      <>
+        <div class="container-narrow empty-state" style={{ paddingTop: '4rem' }}>
+          <h1>This page is having trouble loading</h1>
+          <p>Please try again in a minute.</p>
+          <button type="button" class="btn btn-primary" onClick={() => setRetryToken((t) => t + 1)}>
+            Retry
+          </button>
+        </div>
+        <Footer />
+      </>
     )
   }
 
-  return <ShopQuoteForm shop={shop} />
+  return <ShopQuoteForm shop={shop} isExample={isExample} />
 }
 
-function ShopQuoteForm({ shop }: { shop: Shop }) {
+function ShopQuoteForm({ shop, isExample }: { shop: Shop; isExample: boolean }) {
+  useDocumentMeta(useMemo(() => shopMeta(shop), [shop]))
+
+  const fv = shop.field_visibility
   const enabledMaterials = useMemo(() => shop.materials.filter((m) => m.enabled), [shop.materials])
+
+  const accentContrast = useMemo(() => contrastTextColor(shop.brand_color), [shop.brand_color])
+  const brandStyle = useMemo(
+    () =>
+      ({
+        '--accent': shop.brand_color,
+        '--accent-dark': darken(shop.brand_color, 0.15),
+        '--accent-bg': tint(shop.brand_color, 0.88),
+        '--accent-contrast': accentContrast,
+        '--focus': shop.brand_color,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      }) as any,
+    [shop.brand_color, accentContrast],
+  )
 
   const viewerHostRef = useRef<HTMLDivElement>(null)
   const viewerRef = useRef<Viewer | null>(null)
@@ -85,14 +124,18 @@ function ShopQuoteForm({ shop }: { shop: Shop }) {
   const [unit, setUnit] = useState<Unit>('mm')
 
   const [materialId, setMaterialId] = useState(enabledMaterials[0]?.id ?? '')
-  const [color, setColor] = useState(enabledMaterials[0]?.colors[0] ?? '')
+  const material = enabledMaterials.find((m) => m.id === materialId) ?? null
+  const [color, setColor] = useState(enabledMaterials[0]?.colors[0]?.name ?? '')
   const infillOptions = useMemo(() => {
-    const set = new Set<number>([...INFILL_PRESETS, shop.default_infill_pct])
+    const set = new Set<number>([...shop.infill_choices, shop.default_infill_pct])
     return Array.from(set).sort((a, b) => a - b)
-  }, [shop.default_infill_pct])
+  }, [shop.infill_choices, shop.default_infill_pct])
   const [infillPct, setInfillPct] = useState(shop.default_infill_pct)
+  const [layerHeightMm, setLayerHeightMm] = useState(shop.default_layer_height_mm)
   const [quantity, setQuantity] = useState(1)
+  const [turnaroundId, setTurnaroundId] = useState(shop.turnaround_options[0]?.id ?? '')
   const [shippingId, setShippingId] = useState(shop.shipping_options[0]?.id ?? '')
+  const [neededBy, setNeededBy] = useState('')
 
   const [customerName, setCustomerName] = useState('')
   const [customerEmail, setCustomerEmail] = useState('')
@@ -106,8 +149,6 @@ function ShopQuoteForm({ shop }: { shop: Shop }) {
   const [submitStage, setSubmitStage] = useState<'upload' | 'save' | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [confirmation, setConfirmation] = useState<{ reference: string; total: [number, number] } | null>(null)
-
-  const material = enabledMaterials.find((m) => m.id === materialId) ?? null
 
   // --- Viewer lifecycle ---
   useEffect(() => {
@@ -161,14 +202,22 @@ function ShopQuoteForm({ shop }: { shop: Shop }) {
   const suggestInches = unit === 'mm' && rawStats != null && Math.max(rawStats.bboxMm.x, rawStats.bboxMm.y, rawStats.bboxMm.z) < 3
 
   const shippingOption = shop.shipping_options.find((s) => s.id === shippingId) ?? null
+  const turnaroundOption = shop.turnaround_options.find((t) => t.id === turnaroundId) ?? shop.turnaround_options[0] ?? null
+  const layerHeightChoice = shop.layer_height_choices.find((lh) => Math.abs(lh.mm - layerHeightMm) < 0.001) ?? shop.layer_height_choices[0]
+
+  // Fields the seller has hidden still use the shop default, computed here rather than in the JSX.
+  const effectiveInfillPct = fv.infill ? infillPct : shop.default_infill_pct
+  const effectiveLayerHeightMm = fv.layerHeight ? layerHeightMm : shop.default_layer_height_mm
+  const effectiveQuantity = fv.quantity ? quantity : 1
+  const effectiveTurnaround = fv.turnaround ? turnaroundOption : (shop.turnaround_options[0] ?? null)
 
   const pricing = useMemo(() => {
     if (!displayStats || !material) return null
-    const effVol = effectiveVolumeMm3(displayStats.volumeMm3, shop.wall_factor, infillPct)
+    const effVol = effectiveVolumeMm3(displayStats.volumeMm3, shop.wall_factor, effectiveInfillPct)
     return estimatePrice({
       material,
       effectiveVolumeMm3: effVol,
-      quantity,
+      quantity: effectiveQuantity,
       shippingPrice: shippingOption?.price ?? 0,
       machineRatePerHour: shop.machine_rate_per_hour,
       volumetricFlowMm3S: shop.volumetric_flow_mm3_s,
@@ -177,8 +226,11 @@ function ShopQuoteForm({ shop }: { shop: Shop }) {
       markupPct: shop.markup_pct,
       minOrder: shop.min_order,
       rangeSpreadPct: shop.range_spread_pct,
+      layerHeightMultiplier: layerHeightChoice?.multiplier ?? 1,
+      turnaroundSurchargePct: effectiveTurnaround?.surchargePct ?? 0,
+      turnaroundSurchargeFlat: effectiveTurnaround?.surchargeFlat ?? 0,
     })
-  }, [displayStats, material, infillPct, quantity, shippingOption, shop])
+  }, [displayStats, material, effectiveInfillPct, effectiveQuantity, shippingOption, shop, layerHeightChoice, effectiveTurnaround])
 
   async function handleFile(selected: File) {
     setParseError(null)
@@ -224,23 +276,28 @@ function ShopQuoteForm({ shop }: { shop: Shop }) {
 
   async function handleSubmit(e: Event) {
     e.preventDefault()
+    if (isExample) return
     if (!file || !rawPositions || !displayStats || !pricing || !material) return
 
     const errors = validateOrderForm(
       {
         customer_name: customerName,
         customer_email: customerEmail,
-        customer_phone: customerPhone || null,
+        customer_phone: fv.phone ? customerPhone || null : null,
         material: material.name,
-        color: color || null,
-        quantity,
-        infill_pct: infillPct,
+        color: fv.color ? color || null : null,
+        quantity: effectiveQuantity,
+        infill_pct: effectiveInfillPct,
+        layer_height_mm: effectiveLayerHeightMm,
+        turnaround_option: effectiveTurnaround?.label ?? null,
+        needed_by: fv.neededBy ? neededBy || null : null,
         shipping_option: shippingOption?.label ?? null,
-        customer_notes: customerNotes || null,
+        customer_notes: fv.notes ? customerNotes || null : null,
         file_name: file.name,
         file_size_bytes: file.size,
       },
       shop.max_file_mb,
+      shop.max_quantity,
     )
     setFormErrors(errors)
     if (Object.keys(errors).length > 0) return
@@ -264,13 +321,17 @@ function ShopQuoteForm({ shop }: { shop: Shop }) {
         shop_id: shop.id,
         customer_name: customerName.trim(),
         customer_email: customerEmail.trim(),
-        customer_phone: customerPhone.trim() || null,
+        customer_phone: fv.phone ? customerPhone.trim() || null : null,
         material: material.name,
-        color: color || null,
-        quantity,
-        infill_pct: infillPct,
+        color: fv.color ? color || null : null,
+        quantity: effectiveQuantity,
+        infill_pct: effectiveInfillPct,
+        layer_height_mm: effectiveLayerHeightMm,
+        turnaround_option: effectiveTurnaround?.label ?? null,
+        turnaround_surcharge: pricing.turnaroundAmount,
+        needed_by: fv.neededBy ? neededBy || null : null,
         shipping_option: shippingOption?.label ?? null,
-        customer_notes: customerNotes.trim() || null,
+        customer_notes: fv.notes ? customerNotes.trim() || null : null,
         file_path: filePath,
         file_name: safeFileName,
         file_size_bytes: file.size,
@@ -291,340 +352,455 @@ function ShopQuoteForm({ shop }: { shop: Shop }) {
   }
 
   if (confirmation) {
-    return <ConfirmationScreen shop={shop} reference={confirmation.reference} total={confirmation.total} />
+    return <ConfirmationScreen shop={shop} reference={confirmation.reference} total={confirmation.total} priceDisplay={fv.priceDisplay} />
   }
 
   return (
-    <div class="container" style={{ padding: '1.5rem 1.25rem 3rem' }}>
-      <ShopHeader shop={shop} />
-
-      <form onSubmit={handleSubmit} noValidate>
-        <div class="shop-layout">
-          <div>
-            {webglOk ? (
-              <div class="viewer-wrap">
-                <div class="viewer-canvas-host" ref={viewerHostRef} />
-                {file && (
-                  <div class="viewer-toolbar">
-                    <button type="button" onClick={() => setWireframe((w) => !w)} aria-pressed={wireframe}>
-                      Wireframe
-                    </button>
-                    <button type="button" onClick={() => viewerRef.current?.resetView()}>
-                      Reset view
-                    </button>
-                  </div>
-                )}
-                {!file && !parsing && (
-                  <div
-                    style={{
-                      position: 'absolute',
-                      inset: 0,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      flexDirection: 'column',
-                      gap: '0.5rem',
-                      color: 'var(--text-dim)',
-                      pointerEvents: 'none',
-                    }}
-                  >
-                    <CubeMark size={40} />
-                    <span>Upload a model to preview it here</span>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div class="banner banner-warning" role="alert">
-                Your browser doesn't support 3D previews (WebGL). You can still upload your file and get a
-                price estimate.
-              </div>
-            )}
-
-            <div style={{ marginTop: '1rem' }}>
-              <UploadDropzone
-                dragActive={dragActive}
-                parsing={parsing}
-                parseProgress={parseProgress}
-                fileName={file?.name ?? null}
-                onDragOver={(e) => {
-                  e.preventDefault()
-                  setDragActive(true)
-                }}
-                onDragLeave={() => setDragActive(false)}
-                onDrop={onDrop}
-                onPick={(f) => handleFile(f)}
-                maxFileMb={shop.max_file_mb}
-              />
-              {parseError && (
-                <div class="banner banner-error" role="alert" style={{ marginTop: '0.75rem' }}>
-                  {parseError}
-                </div>
-              )}
-            </div>
-
-            {displayStats && (
-              <div class="card card-pad" style={{ marginTop: '1rem' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-                  <h3 style={{ margin: 0 }}>Model details</h3>
-                  <div role="group" aria-label="Units" class="chip-row">
-                    <button type="button" class="chip" aria-pressed={unit === 'mm'} onClick={() => setUnit('mm')}>
-                      mm
-                    </button>
-                    <button type="button" class="chip" aria-pressed={unit === 'in'} onClick={() => setUnit('in')}>
-                      inches
-                    </button>
-                  </div>
-                </div>
-
-                {suggestInches && (
-                  <div class="banner banner-info">
-                    This model is tiny in millimeters — did you design it in inches?{' '}
-                    <button type="button" class="btn btn-sm btn-secondary" onClick={() => setUnit('in')}>
-                      Switch to inches
-                    </button>
-                  </div>
-                )}
-
-                <div class="stat-grid">
-                  <div class="stat-box">
-                    <div class="label">Volume</div>
-                    <div class="value">{displayStats.volumeCm3.toFixed(2)} cm³</div>
-                  </div>
-                  <div class="stat-box">
-                    <div class="label">Bounding box</div>
-                    <div class="value">
-                      {displayStats.bboxMm.x.toFixed(0)} × {displayStats.bboxMm.y.toFixed(0)} ×{' '}
-                      {displayStats.bboxMm.z.toFixed(0)} mm
-                    </div>
-                  </div>
-                  <div class="stat-box">
-                    <div class="label">Est. weight</div>
-                    <div class="value">
-                      {pricing ? `${pricing.weightGPerUnit.toFixed(1)} g` : '—'}
-                    </div>
-                  </div>
-                  <div class="stat-box">
-                    <div class="label">Est. print time</div>
-                    <div class="value">{pricing ? `${pricing.printTimeHPerUnit.toFixed(1)} h` : '—'}</div>
-                  </div>
-                </div>
-
-                {!fitsBed && (
-                  <div class="banner banner-warning" style={{ marginTop: '0.75rem' }}>
-                    This model is larger than the {shop.bed_x_mm}×{shop.bed_y_mm}×{shop.bed_z_mm} mm print bed.
-                    Try rotating/scaling it, or the seller can advise on splitting it into parts.
-                  </div>
-                )}
-                {displayStats.nonManifold && (
-                  <div class="banner banner-warning" style={{ marginTop: '0.75rem' }}>
-                    {displayStats.warnings[0] ?? 'This model may have geometry issues — the estimate could be off.'}
-                  </div>
-                )}
-
-                <details style={{ marginTop: '0.75rem' }}>
-                  <summary style={{ cursor: 'pointer', fontWeight: 600, fontSize: '0.9rem' }}>
-                    How is this estimated?
-                  </summary>
-                  <div style={{ fontSize: '0.85rem', color: 'var(--text-dim)', marginTop: '0.5rem' }}>
-                    <p>
-                      We estimate the printed volume from your file, apply the shop's wall thickness and
-                      your chosen infill %, then price material cost (weight × $/kg) plus machine time
-                      (print hours × $/hour), add markup, setup and labor fees, and finally your chosen
-                      shipping. The result is a range (± the shop's spread %) because infill patterns,
-                      supports and travel moves vary — <strong>the seller confirms the final price</strong>{' '}
-                      before printing.
-                    </p>
-                  </div>
-                </details>
-              </div>
-            )}
+    <div style={brandStyle}>
+      <div class="container" style={{ padding: '1.5rem 1.25rem 3rem' }}>
+        {isExample && (
+          <div class="banner banner-info" role="status">
+            <strong>Example shop</strong> — not a real business. Try it with any STL; requests are not sent.{' '}
+            <a href="/">Back to QuoteDrop</a>
           </div>
+        )}
 
-          <div>
-            <div class="card card-pad">
-              <h3 style={{ marginTop: 0 }}>Choose your options</h3>
+        <ShopHeader shop={shop} />
 
-              <div class="field">
-                <label for="material">Material</label>
-                <select
-                  id="material"
-                  value={materialId}
-                  onChange={(e) => {
-                    const id = (e.target as HTMLSelectElement).value
-                    setMaterialId(id)
-                    const m = enabledMaterials.find((x) => x.id === id)
-                    setColor(m?.colors[0] ?? '')
+        {shop.gallery.length > 0 && (
+          <div
+            style={{ display: 'flex', gap: '0.6rem', overflowX: 'auto', paddingBottom: '0.5rem', marginBottom: '1.25rem' }}
+            aria-label={`Photos of ${shop.name}'s work`}
+          >
+            {shop.gallery.map((g) => (
+              <figure key={g.url} style={{ margin: 0, flex: '0 0 auto' }}>
+                <img src={g.url} alt={g.caption || ''} width={120} height={90} style={{ width: 120, height: 90, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border)' }} />
+                {g.caption && <figcaption class="hint" style={{ maxWidth: 120, textAlign: 'center' }}>{g.caption}</figcaption>}
+              </figure>
+            ))}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} noValidate>
+          <div class="shop-layout">
+            <div>
+              {webglOk ? (
+                <div class="viewer-wrap">
+                  <div class="viewer-canvas-host" ref={viewerHostRef} />
+                  {file && (
+                    <div class="viewer-toolbar">
+                      <button type="button" onClick={() => setWireframe((w) => !w)} aria-pressed={wireframe}>
+                        Wireframe
+                      </button>
+                      <button type="button" onClick={() => viewerRef.current?.resetView()}>
+                        Reset view
+                      </button>
+                    </div>
+                  )}
+                  {!file && !parsing && (
+                    <div
+                      style={{
+                        position: 'absolute',
+                        inset: 0,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexDirection: 'column',
+                        gap: '0.5rem',
+                        color: 'var(--text-dim)',
+                        pointerEvents: 'none',
+                      }}
+                    >
+                      <DropletMark size={40} />
+                      <span>Upload a model to preview it here</span>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div class="banner banner-warning" role="alert">
+                  Your browser doesn't support 3D previews (WebGL). You can still upload your file and get a
+                  price estimate.
+                </div>
+              )}
+
+              <div style={{ marginTop: '1rem' }}>
+                <UploadDropzone
+                  dragActive={dragActive}
+                  parsing={parsing}
+                  parseProgress={parseProgress}
+                  fileName={file?.name ?? null}
+                  onDragOver={(e) => {
+                    e.preventDefault()
+                    setDragActive(true)
                   }}
-                >
-                  {enabledMaterials.map((m) => (
-                    <option value={m.id} key={m.id}>
-                      {m.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {material && material.colors.length > 0 && (
-                <div class="field">
-                  <label for="color">Colour</label>
-                  <select id="color" value={color} onChange={(e) => setColor((e.target as HTMLSelectElement).value)}>
-                    {material.colors.map((c) => (
-                      <option value={c} key={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              <div class="field">
-                <label for="infill">Infill</label>
-                <select id="infill" value={infillPct} onChange={(e) => setInfillPct(Number((e.target as HTMLSelectElement).value))}>
-                  {infillOptions.map((pct) => (
-                    <option value={pct} key={pct}>
-                      {pct}%{pct === shop.default_infill_pct ? ' (shop default)' : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div class="field">
-                <label for="quantity">Quantity</label>
-                <input
-                  id="quantity"
-                  type="number"
-                  min={1}
-                  max={1000}
-                  value={quantity}
-                  onInput={(e) => setQuantity(Math.max(1, Math.min(1000, Number((e.target as HTMLInputElement).value) || 1)))}
+                  onDragLeave={() => setDragActive(false)}
+                  onDrop={onDrop}
+                  onPick={(f) => handleFile(f)}
+                  maxFileMb={shop.max_file_mb}
                 />
+                {parseError && (
+                  <div class="banner banner-error" role="alert" style={{ marginTop: '0.75rem' }}>
+                    {parseError}
+                  </div>
+                )}
               </div>
 
-              {shop.shipping_options.length > 0 && (
-                <div class="field">
-                  <label for="shipping">Shipping</label>
-                  <select id="shipping" value={shippingId} onChange={(e) => setShippingId((e.target as HTMLSelectElement).value)}>
-                    {shop.shipping_options.map((s) => (
-                      <option value={s.id} key={s.id}>
-                        {s.label} — {formatMoney(s.price, shop.currency)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
+              {displayStats && (
+                <div class="card card-pad" style={{ marginTop: '1rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
+                    <h3 style={{ margin: 0 }}>Model details</h3>
+                    <div role="group" aria-label="Units" class="chip-row">
+                      <button type="button" class="chip" aria-pressed={unit === 'mm'} onClick={() => setUnit('mm')}>
+                        mm
+                      </button>
+                      <button type="button" class="chip" aria-pressed={unit === 'in'} onClick={() => setUnit('in')}>
+                        inches
+                      </button>
+                    </div>
+                  </div>
 
-              {pricing && (
-                <div class="price-box" aria-live="polite">
-                  <div class="hint">Estimated price</div>
-                  <div class="amount">{formatMoneyRange(pricing.low, pricing.high, shop.currency)}</div>
-                  <div class="hint">Estimate only — the seller confirms your final price</div>
+                  {suggestInches && (
+                    <div class="banner banner-info">
+                      This model is tiny in millimeters — did you design it in inches?{' '}
+                      <button type="button" class="btn btn-sm btn-secondary" onClick={() => setUnit('in')}>
+                        Switch to inches
+                      </button>
+                    </div>
+                  )}
+
+                  {fv.modelStats && (
+                    <div class="stat-grid">
+                      <div class="stat-box">
+                        <div class="label">Volume</div>
+                        <div class="value">{displayStats.volumeCm3.toFixed(2)} cm³</div>
+                      </div>
+                      <div class="stat-box">
+                        <div class="label">Bounding box</div>
+                        <div class="value">
+                          {displayStats.bboxMm.x.toFixed(0)} × {displayStats.bboxMm.y.toFixed(0)} ×{' '}
+                          {displayStats.bboxMm.z.toFixed(0)} mm
+                        </div>
+                      </div>
+                      <div class="stat-box">
+                        <div class="label">Est. weight</div>
+                        <div class="value">
+                          {pricing ? `${pricing.weightGPerUnit.toFixed(1)} g` : '—'}
+                        </div>
+                      </div>
+                      <div class="stat-box">
+                        <div class="label">Est. print time</div>
+                        <div class="value">{pricing ? `${pricing.printTimeHPerUnit.toFixed(1)} h` : '—'}</div>
+                      </div>
+                    </div>
+                  )}
+
+                  {!fitsBed && (
+                    <div class="banner banner-warning" style={{ marginTop: '0.75rem' }}>
+                      This model is larger than the {shop.bed_x_mm}×{shop.bed_y_mm}×{shop.bed_z_mm} mm print bed.
+                      Try rotating/scaling it, or the seller can advise on splitting it into parts.
+                    </div>
+                  )}
+                  {displayStats.nonManifold && (
+                    <div class="banner banner-warning" style={{ marginTop: '0.75rem' }}>
+                      {displayStats.warnings[0] ?? 'This model may have geometry issues — the estimate could be off.'}
+                    </div>
+                  )}
+
+                  <details style={{ marginTop: '0.75rem' }}>
+                    <summary style={{ cursor: 'pointer', fontWeight: 600, fontSize: '0.9rem' }}>
+                      How is this estimated?
+                    </summary>
+                    <div style={{ fontSize: '0.85rem', color: 'var(--text-dim)', marginTop: '0.5rem' }}>
+                      <p>
+                        The estimate starts from the printed volume of your file, applies the shop's wall
+                        thickness and your chosen infill %, then prices material cost (weight × $/kg) plus
+                        machine time (print hours × $/hour), adds markup, setup and handling fees, and
+                        finally your chosen shipping. The result is a range (± the shop's spread %) because
+                        infill patterns, supports and travel moves vary. {shop.name} confirms the final price
+                        before printing.
+                      </p>
+                    </div>
+                  </details>
                 </div>
               )}
             </div>
 
-            <div class="card card-pad" style={{ marginTop: '1rem' }}>
-              <h3 style={{ marginTop: 0 }}>Your details</h3>
+            <div>
+              <div class="card card-pad">
+                <h3 style={{ marginTop: 0 }}>Your print</h3>
 
-              <div class="field">
-                <label for="customer_name">Name</label>
-                <input
-                  id="customer_name"
-                  type="text"
-                  required
-                  value={customerName}
-                  onInput={(e) => setCustomerName((e.target as HTMLInputElement).value)}
-                  aria-invalid={Boolean(formErrors.customer_name)}
-                  aria-describedby={formErrors.customer_name ? 'err-name' : undefined}
-                />
-                {formErrors.customer_name && (
-                  <span id="err-name" class="error">
-                    {formErrors.customer_name}
-                  </span>
+                {fv.material && (
+                  <div class="field">
+                    <label for="material">Material</label>
+                    <select
+                      id="material"
+                      value={materialId}
+                      onChange={(e) => {
+                        const id = (e.target as HTMLSelectElement).value
+                        setMaterialId(id)
+                        const m = enabledMaterials.find((x) => x.id === id)
+                        setColor(m?.colors[0]?.name ?? '')
+                      }}
+                    >
+                      {enabledMaterials.map((m) => (
+                        <option value={m.id} key={m.id}>
+                          {m.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 )}
-              </div>
 
-              <div class="field">
-                <label for="customer_email">Email</label>
-                <input
-                  id="customer_email"
-                  type="email"
-                  required
-                  value={customerEmail}
-                  onInput={(e) => setCustomerEmail((e.target as HTMLInputElement).value)}
-                  aria-invalid={Boolean(formErrors.customer_email)}
-                  aria-describedby={formErrors.customer_email ? 'err-email' : undefined}
-                />
-                {formErrors.customer_email && (
-                  <span id="err-email" class="error">
-                    {formErrors.customer_email}
-                  </span>
+                {fv.color && material && material.colors.length > 0 && (
+                  <div class="field">
+                    <label id="color-label">Color</label>
+                    <div role="group" aria-labelledby="color-label" class="chip-row">
+                      {material.colors.map((c) => (
+                        <button
+                          type="button"
+                          key={c.name}
+                          class="chip"
+                          aria-pressed={color === c.name}
+                          onClick={() => setColor(c.name)}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+                        >
+                          {c.hex && (
+                            <span
+                              aria-hidden="true"
+                              style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: c.hex, border: '1px solid var(--border-strong)' }}
+                            />
+                          )}
+                          {c.name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 )}
-              </div>
 
-              <div class="field">
-                <label for="customer_phone">Phone (optional)</label>
-                <input
-                  id="customer_phone"
-                  type="tel"
-                  value={customerPhone}
-                  onInput={(e) => setCustomerPhone((e.target as HTMLInputElement).value)}
-                />
-              </div>
+                {fv.infill && (
+                  <div class="field">
+                    <label for="infill">Infill</label>
+                    <select id="infill" value={infillPct} onChange={(e) => setInfillPct(Number((e.target as HTMLSelectElement).value))}>
+                      {infillOptions.map((pct) => (
+                        <option value={pct} key={pct}>
+                          {pct}%{pct === shop.default_infill_pct ? ' (shop default)' : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
-              <div class="field">
-                <label for="customer_notes">Notes (optional)</label>
-                <textarea
-                  id="customer_notes"
-                  maxLength={2000}
-                  value={customerNotes}
-                  onInput={(e) => setCustomerNotes((e.target as HTMLTextAreaElement).value)}
-                />
-              </div>
+                {fv.layerHeight && shop.layer_height_choices.length > 0 && (
+                  <div class="field">
+                    <label for="layer_height">Layer height</label>
+                    <select id="layer_height" value={layerHeightMm} onChange={(e) => setLayerHeightMm(Number((e.target as HTMLSelectElement).value))}>
+                      {shop.layer_height_choices.map((lh) => (
+                        <option value={lh.mm} key={lh.mm}>
+                          {lh.label ?? `${lh.mm} mm`}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
-              {/* Honeypot — hidden from sighted users, left blank by humans */}
-              <div class="visually-hidden" aria-hidden="true">
-                <label for="website">Leave this field blank</label>
-                <input
-                  id="website"
-                  type="text"
-                  tabIndex={-1}
-                  autocomplete="off"
-                  value={honeypot}
-                  onInput={(e) => setHoneypot((e.target as HTMLInputElement).value)}
-                />
-              </div>
-
-              {shop.contact_note && <p class="hint">{shop.contact_note}</p>}
-
-              {submitError && (
-                <div class="banner banner-error" role="alert">
-                  {submitError}
-                </div>
-              )}
-
-              {submitting && (
-                <div style={{ marginBottom: '0.75rem' }} aria-live="polite">
-                  <div class="hint">{submitStage === 'upload' ? `Uploading… ${Math.round(submitProgress * 100)}%` : 'Saving your request…'}</div>
-                  <div class="progress-track">
-                    <div
-                      class="progress-fill"
-                      style={{ width: `${submitStage === 'upload' ? Math.round(submitProgress * 100) : 100}%` }}
+                {fv.quantity && (
+                  <div class="field">
+                    <label for="quantity">Quantity</label>
+                    <input
+                      id="quantity"
+                      type="number"
+                      min={1}
+                      max={shop.max_quantity}
+                      value={quantity}
+                      onInput={(e) => setQuantity(Math.max(1, Math.min(shop.max_quantity, Number((e.target as HTMLInputElement).value) || 1)))}
                     />
                   </div>
-                </div>
-              )}
+                )}
 
-              <button type="submit" class="btn btn-primary btn-block" disabled={!file || parsing || submitting}>
-                {submitting ? <span class="spinner" aria-hidden="true" /> : null}
-                {submitting ? 'Submitting…' : 'Send quote request'}
-              </button>
-              <p class="hint" style={{ marginTop: '0.5rem', textAlign: 'center' }}>
-                This is an estimate. {shop.name} will confirm your final price before printing.
-              </p>
+                {fv.turnaround && shop.turnaround_options.length > 0 && (
+                  <div class="field">
+                    <label for="turnaround">Turnaround</label>
+                    <select id="turnaround" value={turnaroundId} onChange={(e) => setTurnaroundId((e.target as HTMLSelectElement).value)}>
+                      {shop.turnaround_options.map((t) => (
+                        <option value={t.id} key={t.id}>
+                          {t.label}
+                          {t.surchargePct > 0 ? ` (+${t.surchargePct}%)` : ''}
+                          {t.surchargeFlat > 0 ? ` (+${formatMoney(t.surchargeFlat, shop.currency)})` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {fv.shipping && shop.shipping_options.length > 0 && (
+                  <div class="field">
+                    <label for="shipping">Shipping</label>
+                    <select id="shipping" value={shippingId} onChange={(e) => setShippingId((e.target as HTMLSelectElement).value)}>
+                      {shop.shipping_options.map((s) => (
+                        <option value={s.id} key={s.id}>
+                          {s.label} — {formatMoney(s.price, shop.currency)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {fv.neededBy && (
+                  <div class="field">
+                    <label for="needed_by">Needed by (optional)</label>
+                    <input id="needed_by" type="date" value={neededBy} onInput={(e) => setNeededBy((e.target as HTMLInputElement).value)} />
+                  </div>
+                )}
+
+                {pricing && <PriceBox pricing={pricing} currency={shop.currency} display={fv.priceDisplay} shopName={shop.name} />}
+              </div>
+
+              <div class="card card-pad" style={{ marginTop: '1rem' }}>
+                <h3 style={{ marginTop: 0 }}>Where should the quote go?</h3>
+
+                <div class="field">
+                  <label for="customer_name">Name</label>
+                  <input
+                    id="customer_name"
+                    type="text"
+                    required
+                    value={customerName}
+                    onInput={(e) => setCustomerName((e.target as HTMLInputElement).value)}
+                    aria-invalid={Boolean(formErrors.customer_name)}
+                    aria-describedby={formErrors.customer_name ? 'err-name' : undefined}
+                  />
+                  {formErrors.customer_name && (
+                    <span id="err-name" class="error">
+                      {formErrors.customer_name}
+                    </span>
+                  )}
+                </div>
+
+                <div class="field">
+                  <label for="customer_email">Email</label>
+                  <input
+                    id="customer_email"
+                    type="email"
+                    required
+                    value={customerEmail}
+                    onInput={(e) => setCustomerEmail((e.target as HTMLInputElement).value)}
+                    aria-invalid={Boolean(formErrors.customer_email)}
+                    aria-describedby={formErrors.customer_email ? 'err-email' : undefined}
+                  />
+                  {formErrors.customer_email && (
+                    <span id="err-email" class="error">
+                      {formErrors.customer_email}
+                    </span>
+                  )}
+                </div>
+
+                {fv.phone && (
+                  <div class="field">
+                    <label for="customer_phone">Phone (optional)</label>
+                    <input
+                      id="customer_phone"
+                      type="tel"
+                      value={customerPhone}
+                      onInput={(e) => setCustomerPhone((e.target as HTMLInputElement).value)}
+                    />
+                  </div>
+                )}
+
+                {fv.notes && (
+                  <div class="field">
+                    <label for="customer_notes">Notes (optional)</label>
+                    <textarea
+                      id="customer_notes"
+                      maxLength={2000}
+                      value={customerNotes}
+                      onInput={(e) => setCustomerNotes((e.target as HTMLTextAreaElement).value)}
+                    />
+                  </div>
+                )}
+
+                {/* Honeypot — hidden from sighted users and screen readers; left blank by humans */}
+                <div class="visually-hidden" aria-hidden="true">
+                  <label for="website">Leave this field blank</label>
+                  <input
+                    id="website"
+                    type="text"
+                    tabIndex={-1}
+                    autocomplete="off"
+                    value={honeypot}
+                    onInput={(e) => setHoneypot((e.target as HTMLInputElement).value)}
+                  />
+                </div>
+
+                {shop.contact_note && <p class="hint">{shop.contact_note}</p>}
+
+                {submitError && (
+                  <div class="banner banner-error" role="alert">
+                    {submitError}
+                  </div>
+                )}
+
+                {submitting && (
+                  <div style={{ marginBottom: '0.75rem' }} aria-live="polite">
+                    <div class="hint">{submitStage === 'upload' ? `Uploading… ${Math.round(submitProgress * 100)}%` : 'Saving your request…'}</div>
+                    <div class="progress-track">
+                      <div
+                        class="progress-fill"
+                        style={{ width: `${submitStage === 'upload' ? Math.round(submitProgress * 100) : 100}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <button type="submit" class="btn btn-primary btn-block" disabled={isExample || !file || parsing || submitting} title={isExample ? "Requests aren't sent from the example shop." : undefined}>
+                  {submitting ? <span class="spinner" aria-hidden="true" /> : null}
+                  {submitting ? 'Submitting…' : 'Send quote request'}
+                </button>
+                {isExample && (
+                  <p class="hint" style={{ marginTop: '0.5rem', textAlign: 'center' }}>
+                    Requests aren't sent from the example shop.
+                  </p>
+                )}
+                <p class="hint" style={{ marginTop: '0.5rem', textAlign: 'center' }}>
+                  {fv.priceDisplay === 'hidden'
+                    ? `${shop.name} will follow up with a price before printing.`
+                    : `Estimated price. ${shop.name} confirms the final price before printing.`}
+                </p>
+              </div>
             </div>
           </div>
-        </div>
-      </form>
+        </form>
+      </div>
+      <Footer poweredBy />
+    </div>
+  )
+}
+
+function PriceBox({
+  pricing,
+  currency,
+  display,
+  shopName,
+}: {
+  pricing: ReturnType<typeof estimatePrice>
+  currency: string
+  display: Shop['field_visibility']['priceDisplay']
+  shopName: string
+}) {
+  if (display === 'hidden') {
+    return (
+      <div class="price-box" aria-live="polite">
+        <div class="hint">Request a quote</div>
+        <p style={{ margin: 0 }}>{shopName} prices custom work by hand. Send your details and they'll follow up with a price.</p>
+      </div>
+    )
+  }
+  return (
+    <div class="price-box" aria-live="polite">
+      <div class="hint">Estimated price</div>
+      <div class="amount">
+        {display === 'single' ? formatMoney(pricing.high, currency) : formatMoneyRange(pricing.low, pricing.high, currency)}
+      </div>
+      {pricing.minOrderApplied && <div class="hint">Minimum order {formatMoney(pricing.total, currency)} applies.</div>}
     </div>
   )
 }
@@ -653,7 +829,7 @@ function ShopHeader({ shop }: { shop: Shop }) {
             justifyContent: 'center',
           }}
         >
-          <CubeMark size={30} />
+          <DropletMark size={30} />
         </div>
       )}
       <div>
@@ -710,7 +886,7 @@ function UploadDropzone(props: UploadDropzoneProps) {
       ) : props.fileName ? (
         <div>
           <p style={{ fontWeight: 700, color: 'var(--text-h)' }}>{props.fileName}</p>
-          <p class="hint">Tap to choose a different file</p>
+          <p class="hint">Choose a different file</p>
         </div>
       ) : (
         <div>
@@ -722,22 +898,40 @@ function UploadDropzone(props: UploadDropzoneProps) {
   )
 }
 
-function ConfirmationScreen({ shop, reference, total }: { shop: Shop; reference: string; total: [number, number] }) {
+function ConfirmationScreen({
+  shop,
+  reference,
+  total,
+  priceDisplay,
+}: {
+  shop: Shop
+  reference: string
+  total: [number, number]
+  priceDisplay: Shop['field_visibility']['priceDisplay']
+}) {
   return (
+    <>
     <div class="container-narrow" style={{ padding: '3rem 1.25rem', textAlign: 'center' }}>
       <div style={{ color: 'var(--success)', marginBottom: '0.5rem' }}>
         <CheckIcon />
       </div>
-      <h1>Request sent!</h1>
+      <h1>Request sent</h1>
       <p style={{ color: 'var(--text-dim)' }}>
-        Your reference is <strong>#{reference}</strong>. {shop.name} will review your model and confirm
-        your final price — this was only an estimate of{' '}
-        <strong>{formatMoneyRange(total[0], total[1], shop.currency)}</strong>.
+        Your reference is <strong>#{reference}</strong>. {shop.name} will reply by email, usually within a day.{' '}
+        {priceDisplay === 'hidden' ? (
+          "They'll follow up with a price before printing."
+        ) : (
+          <>
+            This was only an estimate of <strong>{formatMoneyRange(total[0], total[1], shop.currency)}</strong>.
+          </>
+        )}
       </p>
       <a class="btn btn-primary" href={`/s/${shop.slug}`}>
         Submit another request
       </a>
     </div>
+    <Footer poweredBy />
+    </>
   )
 }
 

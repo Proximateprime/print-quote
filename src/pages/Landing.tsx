@@ -1,22 +1,32 @@
-import { CubeMark, Wordmark } from '../components/Brand'
+import { DropletMark, Wordmark } from '../components/Brand'
+import { Footer } from '../components/Footer'
+import { landingMeta, useDocumentMeta } from '../lib/meta'
 import type { RouteProps } from '../lib/routeProps'
 
 const STEPS = [
   {
-    title: 'Set your pricing',
-    body: 'Enter your machine rate, materials and markup once — QuoteDrop turns that into a formula.',
+    title: 'Enter your costs',
+    body: 'Filament price per kg, what an hour of printer time costs you, your setup fee and markup.',
   },
   {
     title: 'Share your link',
-    body: `Drop your free ${typeof location !== 'undefined' ? location.host : 'quote'}/s/yourname link in your Instagram, TikTok or Etsy bio.`,
+    body: 'Put print-quote.netlify.app/s/your-shop in your bio, on your Etsy page or on a card at markets.',
   },
   {
-    title: 'Get priced requests',
-    body: 'Customers upload an STL, see an instant price range, and send you a request to confirm.',
+    title: 'Review and reply',
+    body: 'Requests show up in your inbox with the model, options and estimate. Confirm the final price with the customer.',
   },
 ]
 
+const FAQ = [
+  { q: 'Do I need a website?', a: 'No. Your quote page is the website for custom jobs.' },
+  { q: 'How accurate is the price?', a: "It's an estimate from the model's volume and your settings, shown as a range. You always confirm the final price." },
+  { q: 'What does it cost?', a: 'Free while in early access.' },
+  { q: 'Do customers need an account?', a: 'No. They just need an email address.' },
+]
+
 export function Landing(_props: RouteProps) {
+  useDocumentMeta(landingMeta())
   return (
     <>
       <a class="skip-link" href="#main">
@@ -30,27 +40,38 @@ export function Landing(_props: RouteProps) {
       </header>
 
       <main id="main">
-        <section class="container" style={{ padding: '2.5rem 1.25rem 3rem', textAlign: 'center' }}>
-          <p class="pill pill-new" style={{ marginBottom: '1rem' }}>
-            Free · no website needed
-          </p>
-          <h1>Your 3D-print quote link, ready in 2 minutes</h1>
-          <p style={{ fontSize: '1.1rem', maxWidth: '620px', margin: '0 auto 1.75rem', color: 'var(--text-dim)' }}>
-            Customers upload their STL, preview it in 3D, and get an instant estimated price —
-            using <em>your</em> material costs and machine rate. You just confirm and print.
-          </p>
-          <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center', flexWrap: 'wrap' }}>
-            <a class="btn btn-primary" href="/login">
-              Create your quote page
-            </a>
-            <a class="btn btn-secondary" href="#how-it-works">
-              See how it works
-            </a>
+        <section class="container" style={{ padding: '2.5rem 1.25rem 3rem' }}>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'minmax(0, 1.1fr) minmax(0, 1fr)',
+              gap: '2.5rem',
+              alignItems: 'center',
+            }}
+            class="hero-grid"
+          >
+            <div>
+              <h1>Stop pricing prints in your DMs.</h1>
+              <p style={{ fontSize: '1.1rem', margin: '0 0 1rem', color: 'var(--text-dim)' }}>
+                Give customers one link. They upload an STL or 3MF, pick a material, and see a price
+                based on your filament, machine time and markup. You get the request with the file
+                attached.
+              </p>
+              <p style={{ fontSize: '1rem', margin: '0 0 1.75rem', color: 'var(--text-dim)' }}>
+                I built this after seeing makers ask for a whole website just to take custom orders.
+                You don't need one built from scratch — this link does that job.
+              </p>
+              <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+                <a class="btn btn-primary" href="/login">
+                  Set up my quote page
+                </a>
+                <a class="btn btn-secondary" href="/s/example">
+                  Try the example shop
+                </a>
+              </div>
+            </div>
+            <ExamplePreview />
           </div>
-        </section>
-
-        <section class="container" aria-hidden="true" style={{ paddingBottom: '2rem' }}>
-          <MockPreview />
         </section>
 
         <section id="how-it-works" class="container" style={{ padding: '2.5rem 1.25rem' }}>
@@ -71,7 +92,7 @@ export function Landing(_props: RouteProps) {
                     height: 32,
                     borderRadius: '50%',
                     background: 'var(--accent)',
-                    color: '#fff',
+                    color: 'var(--accent-contrast)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -89,76 +110,67 @@ export function Landing(_props: RouteProps) {
         </section>
 
         <section class="container" style={{ padding: '1rem 1.25rem 3rem' }}>
-          <div class="card card-pad" style={{ textAlign: 'center' }}>
-            <h2>Built for makers selling on social, not a storefront</h2>
-            <p style={{ color: 'var(--text-dim)', maxWidth: 640, margin: '0 auto 1.25rem' }}>
-              No monthly fee, no plugin, no separate shop to maintain. If you sell prints through
-              Instagram DMs, TikTok comments or Facebook Marketplace, QuoteDrop gives you one link
-              that does the pricing math for you.
-            </p>
+          <h2 style={{ textAlign: 'center' }}>Questions sellers ask</h2>
+          <div style={{ display: 'grid', gap: '0.75rem', maxWidth: 680, margin: '1.5rem auto 0' }}>
+            {FAQ.map((item) => (
+              <div class="card card-pad" key={item.q}>
+                <h3 style={{ marginBottom: '0.35rem' }}>{item.q}</h3>
+                <p style={{ color: 'var(--text-dim)', marginBottom: 0 }}>{item.a}</p>
+              </div>
+            ))}
+          </div>
+          <div style={{ textAlign: 'center', marginTop: '2rem' }}>
             <a class="btn btn-primary" href="/login">
-              Get your free link
+              Set up my quote page
             </a>
           </div>
         </section>
       </main>
 
-      <footer class="container" style={{ padding: '1.5rem 1.25rem 2.5rem', color: 'var(--text-dim)', fontSize: '0.85rem', textAlign: 'center' }}>
+      <Footer>
         <p>
-          QuoteDrop prices are automated estimates based on each seller's own settings. Final
-          pricing is always confirmed by the seller before any payment is made.
+          QuoteDrop prices are automated estimates based on each seller's own settings. The seller
+          always confirms the final price before printing.
         </p>
-        <p style={{ marginBottom: 0 }}>© {new Date().getFullYear()} QuoteDrop</p>
-      </footer>
+      </Footer>
     </>
   )
 }
 
-function MockPreview() {
+function ExamplePreview() {
   return (
-    <div
-      class="card"
-      style={{
-        maxWidth: 420,
-        margin: '0 auto',
-        overflow: 'hidden',
-      }}
-    >
-      <div
-        style={{
-          background: 'linear-gradient(135deg, #eef2ff, #f7f8fa)',
-          padding: '1.5rem',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          gap: '0.75rem',
-        }}
-      >
-        <div style={{ color: 'var(--accent)' }}>
-          <CubeMark size={64} />
-        </div>
-        <div
-          style={{
-            width: '100%',
-            height: 10,
-            borderRadius: 99,
-            background: 'var(--border)',
-            overflow: 'hidden',
-          }}
-        >
-          <div style={{ width: '70%', height: '100%', background: 'var(--accent)' }} />
+    <div class="card" style={{ overflow: 'hidden' }} aria-hidden="true">
+      <div class="card-pad" style={{ borderBottom: '1px solid var(--border)' }}>
+        <span class="pill pill-new">Example</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginTop: '0.6rem' }}>
+          <DropletMark size={28} />
+          <div>
+            <div style={{ fontWeight: 700, color: 'var(--text-h)' }}>Example Print Co.</div>
+            <div class="hint">See what your customers would see</div>
+          </div>
         </div>
       </div>
-      <div class="card-pad" style={{ textAlign: 'left' }}>
-        <p class="hint" style={{ marginBottom: '0.35rem' }}>
-          Estimated price
-        </p>
-        <p style={{ fontSize: '1.6rem', fontWeight: 800, color: 'var(--text-h)', marginBottom: '0.25rem' }}>
-          $18.50 – $21.75
-        </p>
-        <p class="hint" style={{ marginBottom: 0 }}>
-          PETG · Black · Qty 1 · 2.4 h print
-        </p>
+      <div class="card-pad">
+        <div class="dropzone" style={{ padding: '1rem', marginBottom: '0.75rem', cursor: 'default' }}>
+          <p class="hint" style={{ marginBottom: 0 }}>Drop an STL or 3MF here</p>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', marginBottom: '0.75rem' }}>
+          <div class="stat-box">
+            <div class="label">Material</div>
+            <div class="value" style={{ fontSize: '0.9rem' }}>PLA</div>
+          </div>
+          <div class="stat-box">
+            <div class="label">Color</div>
+            <div class="value" style={{ fontSize: '0.9rem' }}>Black</div>
+          </div>
+        </div>
+        <div class="price-box">
+          <div class="hint">Estimated price</div>
+          <div style={{ fontWeight: 700, color: 'var(--text-h)' }}>Your price appears here</div>
+        </div>
+        <a class="btn btn-primary btn-block" href="/s/example" style={{ marginTop: '0.9rem' }}>
+          Try the example shop
+        </a>
       </div>
     </div>
   )
