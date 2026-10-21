@@ -133,7 +133,7 @@ export function OrderDetail({
         aria-modal="true"
         aria-label={`Order from ${order.customer_name}`}
         class="card"
-        style={{ width: '100%', maxWidth: 720, maxHeight: '92vh', overflowY: 'auto', borderRadius: '16px 16px 0 0' }}
+        style={{ width: '100%', maxWidth: 720, maxHeight: '92vh', overflowY: 'auto', borderRadius: '16px 16px 0 0', paddingBottom: 72 /* room to scroll the last buttons above Netlify's free-tier badge */ }}
       >
         <div class="card-pad" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '1px solid var(--border)' }}>
           <div>
