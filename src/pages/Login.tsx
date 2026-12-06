@@ -125,7 +125,7 @@ export function Login(_props: RouteProps) {
       </div>
 
       <div class="card card-pad">
-        <h1 style={{ fontSize: '1.5rem' }}>Sign in to QuoteDrop</h1>
+        <h1 style={{ fontSize: '1.5rem' }}>Sign in or create your seller account</h1>
 
         {linkExpiredNotice && (
           <div class="banner banner-warning" role="alert">
@@ -155,7 +155,7 @@ export function Login(_props: RouteProps) {
             </div>
           ) : (
             <form onSubmit={handleMagicLink} noValidate>
-              <p style={{ color: 'var(--text-dim)' }}>You'll get a sign-in link by email.</p>
+              <p style={{ color: 'var(--text-dim)' }}>New or returning, you'll get a sign-in link by email. Open it in this same browser.</p>
               <div class="field">
                 <label for="email">Email address</label>
                 <input

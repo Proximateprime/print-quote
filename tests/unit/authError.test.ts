@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { friendlyAuthErrorMessage, friendlyHashErrorMessage, parseAuthHashError } from '../../src/lib/authError'
+import { crossBrowserLinkNotice, friendlyAuthErrorMessage, friendlyHashErrorMessage, parseAuthHashError } from '../../src/lib/authError'
 
 describe('parseAuthHashError', () => {
   it('parses the hash Supabase appends to a redirect URL on a failed sign-in', () => {
@@ -58,5 +58,24 @@ describe('friendlyAuthErrorMessage', () => {
   it('never echoes the raw API message back for an unrecognized error', () => {
     const msg = friendlyAuthErrorMessage('some_internal_db_error_code_12345')
     expect(msg).not.toContain('some_internal_db_error_code_12345')
+  })
+})
+
+describe('email delivery failures', () => {
+  it('explains when Supabase refuses to send to an address instead of "something went wrong"', () => {
+    expect(friendlyAuthErrorMessage('Email address not authorized')).toMatch(/couldn't send an email/i)
+    expect(friendlyAuthErrorMessage('Error sending magic link email')).toMatch(/couldn't send an email/i)
+    expect(friendlyAuthErrorMessage('Error sending confirmation email')).toMatch(/couldn't send an email/i)
+  })
+})
+
+describe('crossBrowserLinkNotice', () => {
+  it('returns a notice when a sign-in code is left in the URL', () => {
+    expect(crossBrowserLinkNotice('?code=abc123')).toMatch(/different browser/i)
+  })
+
+  it('returns null when there is no code', () => {
+    expect(crossBrowserLinkNotice('')).toBeNull()
+    expect(crossBrowserLinkNotice('?tab=inbox')).toBeNull()
   })
 })

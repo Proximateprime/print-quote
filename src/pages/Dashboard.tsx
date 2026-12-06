@@ -8,7 +8,7 @@ import { ConfigError } from '../components/ConfigError'
 import { Wordmark } from '../components/Brand'
 import { Footer } from '../components/Footer'
 import { getSession, onAuthStateChange, signOut } from '../lib/auth'
-import { friendlyHashErrorMessage, parseAuthHashError } from '../lib/authError'
+import { crossBrowserLinkNotice, friendlyHashErrorMessage, parseAuthHashError } from '../lib/authError'
 import { getMyShop } from '../lib/api'
 import { dashboardMeta, useDocumentMeta } from '../lib/meta'
 import type { RouteProps } from '../lib/routeProps'
@@ -52,8 +52,9 @@ export function Dashboard(_props: RouteProps) {
     // A bad/expired magic link redirects here (emailRedirectTo) with an error hash — surface it
     // on /login instead of silently bouncing the visitor with no explanation.
     const hashError = parseAuthHashError(location.hash)
-    if (hashError) {
-      route(`/login?authError=${encodeURIComponent(friendlyHashErrorMessage(hashError))}`, true)
+    const linkNotice = hashError ? friendlyHashErrorMessage(hashError) : crossBrowserLinkNotice(location.search)
+    if (linkNotice) {
+      route(`/login?authError=${encodeURIComponent(linkNotice)}`, true)
     } else {
       route('/login', true)
     }
