@@ -32,7 +32,7 @@ export function Landing(_props: RouteProps) {
       <a class="skip-link" href="#main">
         Skip to content
       </a>
-      <header class="container" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '1.25rem 1.25rem' }}>
+      <header class="container landing-top" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '1.25rem 1.25rem' }}>
         <Wordmark />
         <a class="btn btn-secondary btn-sm" href="/login">
           Seller login
@@ -40,7 +40,7 @@ export function Landing(_props: RouteProps) {
       </header>
 
       <main id="main">
-        <section class="container" style={{ padding: '2.5rem 1.25rem 3rem' }}>
+        <section class="container hero-band" style={{ padding: '2.5rem 1.25rem 3rem' }}>
           <div
             style={{
               display: 'grid',
@@ -74,7 +74,7 @@ export function Landing(_props: RouteProps) {
           </div>
         </section>
 
-        <section id="how-it-works" class="container" style={{ padding: '2.5rem 1.25rem' }}>
+        <section id="how-it-works" class="container steps-band" style={{ padding: '2.5rem 1.25rem' }}>
           <h2 style={{ textAlign: 'center' }}>How it works</h2>
           <div
             style={{
