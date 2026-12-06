@@ -298,3 +298,8 @@ app's own HTML or build output.
   chunk (~140 KB gzip), loaded only on `/s/:slug` and `/dashboard`. The initial load for `/` and
   `/login` is ~73 KB gzip of JS plus ~4 KB gzip of CSS (fonts load their matching subset lazily via
   `unicode-range`).
+
+## License
+
+Copyright (c) 2026 Proximateprime. All rights reserved. This is proprietary software: you may
+not use, copy, modify or distribute it without written permission. See [LICENSE](LICENSE).
