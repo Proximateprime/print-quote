@@ -628,3 +628,101 @@ legend {
   background: var(--accent);
   transition: width 0.15s ease;
 }
+
+/* ---------------------------------------------------------------- polish pass (Dec 2026) */
+
+/* Landing example card: looks like a shop with a model already loaded, so the hero shows the
+   product working instead of empty placeholders. No prices are shown, on purpose. */
+.example-file {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  margin-bottom: 1rem;
+}
+
+.example-file-icon {
+  flex: 0 0 auto;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 6px;
+  background:
+    linear-gradient(135deg, transparent 46%, rgba(255, 255, 255, 0.35) 47% 53%, transparent 54%),
+    var(--brand-orange);
+}
+
+.example-file-name {
+  font-family: var(--mono);
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.example-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-h);
+  margin-bottom: 0.4rem;
+}
+
+.example-chips {
+  margin-bottom: 0.9rem;
+}
+
+.example-chips .chip {
+  min-height: 32px;
+  padding: 0.2rem 0.8rem;
+}
+
+.example-swatches {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.example-swatch {
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+}
+
+.example-swatch.is-on {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent);
+}
+
+.example-breakdown {
+  font-size: 0.8rem;
+  color: var(--text-dim);
+  margin-top: 0.2rem;
+}
+
+/* Shop page: the price stripe follows the seller's colour, not QuoteDrop's orange. */
+.shop-layout .price-box {
+  border-left-color: var(--accent);
+}
+
+/* Shop page: keep the estimate in view while the customer changes options. It is the last thing
+   in the options card, so it rides along the bottom of the screen until the card scrolls past.
+   The bottom offset clears the hosting badge in the corner. */
+.shop-layout .price-box {
+  position: sticky;
+  bottom: calc(4rem + env(safe-area-inset-bottom, 0px));
+  z-index: 1;
+  margin-top: 1rem;
+  background: color-mix(in srgb, var(--accent-bg) 92%, white);
+  box-shadow: 0 -6px 18px -8px rgba(20, 33, 61, 0.18);
+}
+
+.price-box .amount {
+  letter-spacing: -0.01em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress-fill {
+    transition: none;
+  }
+}
