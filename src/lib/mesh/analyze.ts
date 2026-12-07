@@ -158,3 +158,18 @@ export function scalePositions(positions: Float32Array, factor: number): Float32
 }
 
 export const INCHES_TO_MM = 25.4
+
+/**
+ * Throws a plain-language error for meshes that would otherwise turn into an empty viewer or a
+ * NaN price: no triangles at all, or coordinates that aren't real numbers (corrupt exports).
+ */
+export function assertUsableMesh(positions: Float32Array): void {
+  if (positions.length === 0) {
+    throw new Error('This file has no 3D shape in it. Check that you exported the model, not an empty scene.')
+  }
+  for (let i = 0; i < positions.length; i++) {
+    if (!Number.isFinite(positions[i])) {
+      throw new Error('This file has damaged coordinates and can’t be measured. Try exporting it again.')
+    }
+  }
+}

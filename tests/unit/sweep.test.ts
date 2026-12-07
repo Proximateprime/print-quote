@@ -49,3 +49,12 @@ describe('formatPlainDate', () => {
     expect(formatPlainDate('soon')).toBe('soon')
   })
 })
+
+describe('assertUsableMesh', () => {
+  it('rejects an empty mesh and broken coordinates with plain messages', async () => {
+    const { assertUsableMesh } = await import('../../src/lib/mesh/analyze')
+    expect(() => assertUsableMesh(new Float32Array(0))).toThrow(/no 3D shape/)
+    expect(() => assertUsableMesh(new Float32Array([0, 0, 0, 1, 0, 0, 0, Number.NaN, 0]))).toThrow(/damaged coordinates/)
+    expect(() => assertUsableMesh(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]))).not.toThrow()
+  })
+})
