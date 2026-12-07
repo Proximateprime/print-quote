@@ -807,7 +807,7 @@ function PriceBox({
 
 function ShopHeader({ shop }: { shop: Shop }) {
   return (
-    <header style={{ display: 'flex', alignItems: 'center', gap: '0.9rem', marginBottom: '1.25rem' }}>
+    <header class="shop-header" style={{ display: 'flex', alignItems: 'center', gap: '0.9rem', marginBottom: '1.25rem' }}>
       {shop.logo_url ? (
         <img
           src={shop.logo_url}
