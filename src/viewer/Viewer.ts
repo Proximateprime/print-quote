@@ -40,6 +40,8 @@ export class Viewer {
   private container: HTMLElement
   private animationHandle = 0
   private lastBoundingSphere: THREE.Sphere | null = null
+  /** Draw only when something changed: an idle viewer used to redraw 60 times a second and drain phones. */
+  private needsRender = true
 
   constructor(container: HTMLElement, bed: BedSize) {
     this.container = container
@@ -93,12 +95,17 @@ export class Viewer {
     this.renderer.setSize(width, height)
     this.camera.aspect = width / height
     this.camera.updateProjectionMatrix()
+    this.needsRender = true
   }
 
   private animate = () => {
     this.animationHandle = requestAnimationFrame(this.animate)
-    this.controls.update()
-    this.renderer.render(this.scene, this.camera)
+    // update() returns true while the camera is moving (dragging or easing to a stop).
+    const moved = this.controls.update()
+    if (moved || this.needsRender) {
+      this.renderer.render(this.scene, this.camera)
+      this.needsRender = false
+    }
   }
 
   /** Loads a triangle soup (9 floats/triangle, mm), places it on the plate, and fits the camera. */
@@ -137,12 +144,14 @@ export class Viewer {
     geometry.computeBoundingSphere()
     this.lastBoundingSphere = geometry.boundingSphere!.clone()
     this.fitCameraToObject()
+    this.needsRender = true
   }
 
   setWireframe(enabled: boolean) {
     if (!this.mesh) return
     const material = this.mesh.material as THREE.MeshStandardMaterial
     material.wireframe = enabled
+    this.needsRender = true
   }
 
   /** Tints the model to flag when it does not fit on the configured bed. */
@@ -150,6 +159,7 @@ export class Viewer {
     if (!this.mesh) return
     const material = this.mesh.material as THREE.MeshStandardMaterial
     material.color.set(fits ? MODEL_COLOR : MODEL_COLOR_OVERFLOW)
+    this.needsRender = true
   }
 
   private fitCameraToObject() {
@@ -165,6 +175,7 @@ export class Viewer {
     this.camera.position.copy(target.clone().add(dir.multiplyScalar(distance)))
     this.controls.target.copy(target)
     this.controls.update()
+    this.needsRender = true
   }
 
   /** Resets to a default plate-overview angle (used on load and by the "reset view" button). */
@@ -178,6 +189,7 @@ export class Viewer {
     this.camera.position.set(target.x + radius * 0.6, target.y - radius, target.z + radius * 0.75)
     this.controls.target.copy(target)
     this.controls.update()
+    this.needsRender = true
   }
 
   dispose() {
@@ -188,7 +200,11 @@ export class Viewer {
       this.mesh.geometry.dispose()
       ;(this.mesh.material as THREE.Material).dispose()
     }
+    this.grid.geometry.dispose()
+    ;(this.grid.material as THREE.Material).dispose()
     this.renderer.dispose()
+    // Browsers allow only a handful of live WebGL contexts; opening many orders used to exhaust them.
+    this.renderer.forceContextLoss()
     if (this.renderer.domElement.parentElement === this.container) {
       this.container.removeChild(this.renderer.domElement)
     }
