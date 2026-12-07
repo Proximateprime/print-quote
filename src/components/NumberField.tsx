@@ -1,4 +1,4 @@
-import type { JSX } from 'preact'
+import type { InputHTMLAttributes } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 
 /** "1,5" and "1.5" both read as 1.5; an empty or unreadable field reads as NaN so validation can flag it. */
@@ -13,7 +13,7 @@ function formatNumber(n: number): string {
   return Number.isFinite(n) ? String(n) : ''
 }
 
-type InputProps = Omit<JSX.HTMLAttributes<HTMLInputElement>, 'value' | 'onInput' | 'type'>
+type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onInput' | 'type'>
 
 /**
  * A number box that keeps what the seller is typing. A plain controlled <input type="number">

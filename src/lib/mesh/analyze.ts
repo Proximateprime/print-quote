@@ -53,6 +53,28 @@ export function analyzeMesh(positions: Float32Array): MeshStats {
   let maxY = -Infinity
   let maxZ = -Infinity
 
+  // Measure the tetrahedra from the model's own middle, not the file's origin. From the origin, a
+  // closed model placed far away (Bambu and Orca put parts at the plate centre, 128,128) made the
+  // consistency ratio below collapse and raised a false "may have holes" warning.
+  let refX = 0
+  let refY = 0
+  let refZ = 0
+  if (positions.length >= 3) {
+    let lo0 = Infinity, lo1 = Infinity, lo2 = Infinity, hi0 = -Infinity, hi1 = -Infinity, hi2 = -Infinity
+    for (let i = 0; i < positions.length; i += 3) {
+      const x = positions[i], y = positions[i + 1], z = positions[i + 2]
+      if (x < lo0) lo0 = x
+      if (x > hi0) hi0 = x
+      if (y < lo1) lo1 = y
+      if (y > hi1) hi1 = y
+      if (z < lo2) lo2 = z
+      if (z > hi2) hi2 = z
+    }
+    refX = (lo0 + hi0) / 2
+    refY = (lo1 + hi1) / 2
+    refZ = (lo2 + hi2) / 2
+  }
+
   for (let i = 0; i < positions.length; i += 9) {
     const ax = positions[i]
     const ay = positions[i + 1]
@@ -83,11 +105,14 @@ export function analyzeMesh(positions: Float32Array): MeshStats {
     if (bz > maxZ) maxZ = bz
     if (cz > maxZ) maxZ = cz
 
-    // Signed volume of the tetrahedron (origin, a, b, c) = dot(a, cross(b, c)) / 6.
-    const crossX = by * cz - bz * cy
-    const crossY = bz * cx - bx * cz
-    const crossZ = bx * cy - by * cx
-    const vol6 = ax * crossX + ay * crossY + az * crossZ
+    // Signed volume of the tetrahedron (ref, a, b, c) = dot(a', cross(b', c')) / 6, with p' = p - ref.
+    const rax = ax - refX, ray = ay - refY, raz = az - refZ
+    const rbx = bx - refX, rby = by - refY, rbz = bz - refZ
+    const rcx = cx - refX, rcy = cy - refY, rcz = cz - refZ
+    const crossX = rby * rcz - rbz * rcy
+    const crossY = rbz * rcx - rbx * rcz
+    const crossZ = rbx * rcy - rby * rcx
+    const vol6 = rax * crossX + ray * crossY + raz * crossZ
     signedVolume6 += vol6
     sumAbsVolume6 += Math.abs(vol6)
 
