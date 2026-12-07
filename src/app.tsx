@@ -5,8 +5,30 @@ import { Login } from './pages/Login'
 import { NotFound } from './pages/NotFound'
 import { Privacy } from './pages/Privacy'
 
-const Dashboard = lazy(() => import('./pages/Dashboard').then((m) => ({ default: m.Dashboard })))
-const ShopPage = lazy(() => import('./pages/ShopPage').then((m) => ({ default: m.ShopPage })))
+/**
+ * After a new deploy the old page's chunk files are gone, so a tab left open fails to load
+ * the dashboard or a shop page and shows nothing. Reload once to pick up the new build.
+ */
+function loadChunk<T>(load: () => Promise<T>): Promise<T> {
+  const KEY = 'pq-chunk-reload'
+  return load().then(
+    (m) => {
+      sessionStorage.removeItem(KEY)
+      return m
+    },
+    (err) => {
+      if (!sessionStorage.getItem(KEY)) {
+        sessionStorage.setItem(KEY, '1')
+        location.reload()
+        return new Promise<T>(() => {})
+      }
+      throw err
+    },
+  )
+}
+
+const Dashboard = lazy(() => loadChunk(() => import('./pages/Dashboard')).then((m) => ({ default: m.Dashboard })))
+const ShopPage = lazy(() => loadChunk(() => import('./pages/ShopPage')).then((m) => ({ default: m.ShopPage })))
 
 function PageLoading() {
   return (
