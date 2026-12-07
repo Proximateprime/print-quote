@@ -27,3 +27,12 @@ export function formatLocalDateTime(iso: string): string {
     timeStyle: 'short',
   })
 }
+
+/** A YYYY-MM-DD date (no time zone) as "Dec 24, 2026"; anything else is returned as is. */
+export function formatPlainDate(ymd: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd)
+  if (!m) return ymd
+  // Build it as a local date so it never shifts a day in time zones west of UTC.
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+  return d.toLocaleDateString(undefined, { dateStyle: 'medium' })
+}

@@ -6,6 +6,7 @@ import type { Order, OrderStatus, Shop } from '../../lib/types'
 import { FETCH_TIMEOUT_MS, withTimeout } from '../../lib/withTimeout'
 import { OrderDetail } from './OrderDetail'
 import { StatusPill } from './StatusPill'
+import { UnpublishedNotice } from './UnpublishedNotice'
 
 type Filter = 'all' | OrderStatus
 
@@ -95,6 +96,7 @@ export function Inbox({ shop }: { shop: Shop }) {
       {orders && orders.length === 0 && (
         <div class="empty-state card">
           <h3>No requests yet. Share your link to get your first one.</h3>
+          <UnpublishedNotice shop={shop} />
           <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'center', flexWrap: 'wrap' }}>
             <code>{shopUrl}</code>
             <button type="button" class="btn btn-secondary btn-sm" onClick={copyLink}>

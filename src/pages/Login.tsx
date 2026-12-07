@@ -3,13 +3,19 @@ import { route } from 'preact-router'
 import { Wordmark } from '../components/Brand'
 import { ConfigError } from '../components/ConfigError'
 import { Footer } from '../components/Footer'
-import { getSession, sendMagicLink, signInWithPassword, signUpWithPassword } from '../lib/auth'
+import { AuthActionError, getSession, sendMagicLink, signInWithPassword, signUpWithPassword } from '../lib/auth'
 import { friendlyHashErrorMessage, parseAuthHashError } from '../lib/authError'
 import { loginMeta, useDocumentMeta } from '../lib/meta'
 import type { RouteProps } from '../lib/routeProps'
 import { isSupabaseConfigured } from '../lib/supabase'
 
 const RESEND_COOLDOWN_S = 60
+
+/** Never show raw Supabase text: it reads like 'AuthApiError: Email rate limit exceeded'. */
+function authErrorText(err: unknown, fallback: string): string {
+  if (err instanceof AuthActionError) return err.friendly
+  return fallback
+}
 type Tab = 'magic' | 'password'
 type Status = 'idle' | 'sending' | 'sent' | 'error'
 
@@ -83,7 +89,7 @@ export function Login(_props: RouteProps) {
       startCooldown()
     } catch (err) {
       setStatus('error')
-      setErrorMessage(err instanceof Error ? err.message : 'Could not send the sign-in link.')
+      setErrorMessage(authErrorText(err, 'Could not send the sign-in link.'))
     }
   }
 
@@ -97,7 +103,7 @@ export function Login(_props: RouteProps) {
       route('/dashboard', true)
     } catch (err) {
       setStatus('error')
-      setErrorMessage(err instanceof Error ? err.message : 'Could not sign in.')
+      setErrorMessage(authErrorText(err, 'Could not sign in.'))
     }
   }
 
@@ -115,7 +121,7 @@ export function Login(_props: RouteProps) {
       setStatus('sent')
     } catch (err) {
       setStatus('error')
-      setErrorMessage(err instanceof Error ? err.message : 'Could not create your account.')
+      setErrorMessage(authErrorText(err, 'Could not create your account.'))
     }
   }
 
@@ -156,6 +162,9 @@ export function Login(_props: RouteProps) {
               <button type="button" class="btn btn-secondary btn-block" disabled={cooldown > 0} onClick={handleMagicLink}>
                 {cooldown > 0 ? `Resend link (${cooldown}s)` : 'Resend link'}
               </button>
+              <button type="button" class="btn btn-ghost btn-block" style={{ marginTop: '0.5rem' }} onClick={() => switchTab('magic')}>
+                Use a different email
+              </button>
             </div>
           ) : (
             <form onSubmit={handleMagicLink} noValidate>
@@ -187,6 +196,12 @@ export function Login(_props: RouteProps) {
         ) : status === 'sent' ? (
           <div role="status" aria-live="polite">
             <div class="banner banner-success">Check your inbox for the confirmation email. It can take a few minutes.</div>
+            <p class="hint">
+              Sent to <strong>{email}</strong>. Once you've confirmed, come back and sign in with your password.
+            </p>
+            <button type="button" class="btn btn-secondary btn-block" onClick={() => switchTab('password')}>
+              Back to sign in
+            </button>
           </div>
         ) : (
           <form noValidate>

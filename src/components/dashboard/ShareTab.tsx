@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import QRCode from 'qrcode'
 import type { Shop } from '../../lib/types'
+import { UnpublishedNotice } from './UnpublishedNotice'
 
 export function ShareTab({ shop }: { shop: Shop }) {
   const url = `${location.origin}/s/${shop.slug}`
@@ -22,16 +23,23 @@ export function ShareTab({ shop }: { shop: Shop }) {
   }, [url])
 
   function copyLink() {
-    navigator.clipboard?.writeText(url).then(() => {
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
-    })
+    // Clipboard access can be blocked (older browsers, http); select the text so it can be copied by hand.
+    const fallback = () => window.prompt('Copy your quote link:', url)
+    if (!navigator.clipboard) return fallback()
+    navigator.clipboard.writeText(url).then(
+      () => {
+        setCopied(true)
+        setTimeout(() => setCopied(false), 2000)
+      },
+      fallback,
+    )
   }
 
   return (
     <div class="card card-pad" style={{ textAlign: 'center' }}>
       <h3 style={{ marginTop: 0 }}>Your quote link</h3>
       <p class="hint">Put this in your Instagram, TikTok or Etsy bio.</p>
+      <UnpublishedNotice shop={shop} />
 
       <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap', marginBottom: '1.25rem' }}>
         <code style={{ fontSize: '1rem' }}>{url}</code>
@@ -49,6 +57,18 @@ export function ShareTab({ shop }: { shop: Shop }) {
           // eslint-disable-next-line react/no-danger
           dangerouslySetInnerHTML={{ __html: svg }}
         />
+      )}
+      {svg && (
+        <div style={{ marginTop: '0.75rem' }}>
+          <a
+            class="btn btn-secondary btn-sm"
+            href={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`}
+            download={`${shop.slug}-quote-qr.svg`}
+          >
+            Download QR code
+          </a>
+          <p class="hint" style={{ marginTop: '0.4rem' }}>A sharp SVG file that prints cleanly at any size.</p>
+        </div>
       )}
 
       <div style={{ textAlign: 'left', maxWidth: 480, margin: '1.5rem auto 0' }}>

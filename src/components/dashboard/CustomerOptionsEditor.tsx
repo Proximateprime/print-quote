@@ -1,4 +1,5 @@
 import type { LayerHeightChoice, ShopInput, TurnaroundOption } from '../../lib/types'
+import { NumberField } from '../NumberField'
 
 let nextId = 1
 function newTurnaroundId() {
@@ -10,14 +11,14 @@ export function CustomerOptionsEditor({ value, onChange }: { value: ShopInput; o
     <div>
       <div class="field">
         <label for="max_quantity">Max quantity per order</label>
-        <input
+        <NumberField
           id="max_quantity"
-          type="number"
+          integer
           min={1}
           max={1000}
           style={{ maxWidth: 160 }}
           value={value.max_quantity}
-          onInput={(e) => onChange({ max_quantity: Math.max(1, Math.min(1000, Math.round(Number((e.target as HTMLInputElement).value) || 1))) })}
+          onValue={(n) => onChange({ max_quantity: n })}
         />
       </div>
 
@@ -53,13 +54,12 @@ function InfillChoices({ value, onChange }: { value: ShopInput; onChange: (patch
       <div class="chip-row" style={{ marginBottom: '0.5rem' }}>
         {value.infill_choices.map((pct, i) => (
           <span class="chip" key={i} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-            <input
-              type="number"
+            <NumberField
               min={0}
               max={100}
               value={pct}
               style={{ width: 56, border: 'none', background: 'transparent', padding: 0 }}
-              onInput={(e) => setAt(i, Math.max(0, Math.min(100, Number((e.target as HTMLInputElement).value) || 0)))}
+              onValue={(n) => setAt(i, n)}
               aria-label={`Infill choice ${i + 1}`}
             />
             %
@@ -79,7 +79,12 @@ function InfillChoices({ value, onChange }: { value: ShopInput; onChange: (patch
 function LayerHeightChoices({ value, onChange }: { value: ShopInput; onChange: (patch: Partial<ShopInput>) => void }) {
   function update(i: number, patch: Partial<LayerHeightChoice>) {
     const next = value.layer_height_choices.map((lh, idx) => (idx === i ? { ...lh, ...patch } : lh))
-    onChange({ layer_height_choices: next })
+    const shopPatch: Partial<ShopInput> = { layer_height_choices: next }
+    // Editing the millimetres of the default row keeps it the default (it's matched by value).
+    if (patch.mm !== undefined && isDefault(value.layer_height_choices[i]?.mm, value.default_layer_height_mm)) {
+      shopPatch.default_layer_height_mm = patch.mm
+    }
+    onChange(shopPatch)
   }
   function remove(i: number) {
     const removedMm = value.layer_height_choices[i]?.mm
@@ -101,31 +106,29 @@ function LayerHeightChoices({ value, onChange }: { value: ShopInput; onChange: (
           </div>
           <div class="field" style={{ marginBottom: 0 }}>
             <label class="visually-hidden">Millimeters</label>
-            <input
-              type="number"
+            <NumberField aria-label="Millimeters"
               min={0.05}
               max={1}
               step={0.01}
               value={lh.mm}
-              onInput={(e) => update(i, { mm: Number((e.target as HTMLInputElement).value) || 0.2 })}
+              onValue={(n) => update(i, { mm: n })}
             />
           </div>
           <div class="field" style={{ marginBottom: 0 }}>
             <label class="visually-hidden">Time multiplier</label>
-            <input
-              type="number"
+            <NumberField aria-label="Time multiplier"
               min={0.3}
               max={3}
               step={0.05}
               value={lh.multiplier}
-              onInput={(e) => update(i, { multiplier: Number((e.target as HTMLInputElement).value) || 1 })}
+              onValue={(n) => update(i, { multiplier: n })}
             />
           </div>
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.85rem' }}>
             <input
               type="radio"
               name="default_layer_height"
-              checked={Math.abs(lh.mm - value.default_layer_height_mm) < 0.001}
+              checked={isDefault(lh.mm, value.default_layer_height_mm)}
               onChange={() => onChange({ default_layer_height_mm: lh.mm })}
             />
             Default
@@ -163,25 +166,23 @@ function TurnaroundOptions({ value, onChange }: { value: ShopInput; onChange: (p
           </div>
           <div class="field" style={{ marginBottom: 0 }}>
             <label class="visually-hidden">Surcharge %</label>
-            <input
-              type="number"
+            <NumberField aria-label="Surcharge %"
               min={0}
               max={500}
               placeholder="+ %"
               value={t.surchargePct}
-              onInput={(e) => update(i, { surchargePct: Number((e.target as HTMLInputElement).value) || 0 })}
+              onValue={(n) => update(i, { surchargePct: n })}
             />
           </div>
           <div class="field" style={{ marginBottom: 0 }}>
             <label class="visually-hidden">Flat surcharge</label>
-            <input
-              type="number"
+            <NumberField aria-label="Flat surcharge"
               min={0}
               max={10000}
               step={0.5}
               placeholder="+ $"
               value={t.surchargeFlat}
-              onInput={(e) => update(i, { surchargeFlat: Number((e.target as HTMLInputElement).value) || 0 })}
+              onValue={(n) => update(i, { surchargeFlat: n })}
             />
           </div>
           <button type="button" class="btn btn-danger btn-sm" onClick={() => remove(i)} aria-label={`Remove ${t.label}`}>
@@ -194,4 +195,10 @@ function TurnaroundOptions({ value, onChange }: { value: ShopInput; onChange: (p
       </button>
     </div>
   )
+}
+
+function isDefault(mm: number | undefined, defaultMm: number): boolean {
+  if (mm === undefined) return false
+  if (Number.isNaN(mm) && Number.isNaN(defaultMm)) return true
+  return Math.abs(mm - defaultMm) < 0.001
 }

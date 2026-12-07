@@ -1,4 +1,5 @@
 import type { ShippingOption } from '../../lib/types'
+import { NumberField } from '../NumberField'
 
 let nextId = 1
 function newShippingId() {
@@ -33,12 +34,11 @@ export function ShippingEditor({
           </div>
           <div class="field" style={{ marginBottom: 0 }}>
             <label class="visually-hidden">Price</label>
-            <input
-              type="number"
+            <NumberField aria-label="Price"
               min={0}
               step={0.5}
               value={o.price}
-              onInput={(e) => update(i, { price: Number((e.target as HTMLInputElement).value) || 0 })}
+              onValue={(n) => update(i, { price: n })}
             />
           </div>
           <div class="field" style={{ marginBottom: 0 }}>
