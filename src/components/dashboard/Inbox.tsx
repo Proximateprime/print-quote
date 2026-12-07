@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'preact/hooks'
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
 import { ApiError, getOrders } from '../../lib/api'
-import { formatMoneyRange } from '../../lib/money'
+import { formatMoney, formatMoneyRange } from '../../lib/money'
 import { formatLocalDateTime, formatRelativeTime } from '../../lib/time'
 import type { Order, OrderStatus, Shop } from '../../lib/types'
 import { FETCH_TIMEOUT_MS, withTimeout } from '../../lib/withTimeout'
@@ -20,13 +20,22 @@ export function Inbox({ shop }: { shop: Shop }) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
 
+  const loadSeq = useRef(0)
   const load = useCallback(() => {
+    // The inbox reloads on every window focus; only the newest load may land.
+    const seq = ++loadSeq.current
     setLoading(true)
     setError(null)
     withTimeout(getOrders(shop.id), FETCH_TIMEOUT_MS)
-      .then(setOrders)
-      .catch((err) => setError(err instanceof ApiError ? err.friendly : 'Could not load your inbox right now.'))
-      .finally(() => setLoading(false))
+      .then((rows) => {
+        if (seq === loadSeq.current) setOrders(rows)
+      })
+      .catch((err) => {
+        if (seq === loadSeq.current) setError(err instanceof ApiError ? err.friendly : 'Could not load your inbox right now.')
+      })
+      .finally(() => {
+        if (seq === loadSeq.current) setLoading(false)
+      })
   }, [shop.id])
 
   useEffect(() => {
@@ -44,10 +53,15 @@ export function Inbox({ shop }: { shop: Shop }) {
   const shopUrl = `${location.origin}/s/${shop.slug}`
 
   function copyLink() {
-    navigator.clipboard?.writeText(shopUrl).then(() => {
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
-    })
+    const fallback = () => window.prompt('Copy your quote link:', shopUrl)
+    if (!navigator.clipboard) return fallback()
+    navigator.clipboard.writeText(shopUrl).then(
+      () => {
+        setCopied(true)
+        setTimeout(() => setCopied(false), 2000)
+      },
+      fallback,
+    )
   }
 
   const counts = {
@@ -132,9 +146,13 @@ export function Inbox({ shop }: { shop: Shop }) {
               </div>
               <div style={{ textAlign: 'right' }}>
                 <div style={{ fontWeight: 700 }}>
-                  {order.est_price_low != null && order.est_price_high != null
-                    ? formatMoneyRange(order.est_price_low, order.est_price_high, shop.currency)
-                    : '—'}
+                  {order.quoted_price != null ? (
+                    <span title="Your quoted price">{formatMoney(order.quoted_price, shop.currency)}</span>
+                  ) : order.est_price_low != null && order.est_price_high != null ? (
+                    <span title="Estimate">{formatMoneyRange(order.est_price_low, order.est_price_high, shop.currency)}</span>
+                  ) : (
+                    '—'
+                  )}
                 </div>
                 <StatusPill status={order.status} />
               </div>

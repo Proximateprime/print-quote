@@ -13,7 +13,15 @@ function toInput(shop: Shop): ShopInput {
   return rest
 }
 
-export function SettingsTab({ shop, onUpdated }: { shop: Shop; onUpdated: (shop: Shop) => void }) {
+export function SettingsTab({
+  shop,
+  onUpdated,
+  onDirtyChange,
+}: {
+  shop: Shop
+  onUpdated: (shop: Shop) => void
+  onDirtyChange?: (dirty: boolean) => void
+}) {
   const [draft, setDraft] = useState<ShopInput>(() => toInput(shop))
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
@@ -34,6 +42,10 @@ export function SettingsTab({ shop, onUpdated }: { shop: Shop; onUpdated: (shop:
   const [showErrors, setShowErrors] = useState(false)
   const errorList = useMemo(() => describeShopErrors(errors, draft), [errors, draft])
   const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(toInput(shop)), [draft, shop])
+
+  useEffect(() => {
+    onDirtyChange?.(dirty)
+  }, [dirty, onDirtyChange])
 
   // An uploaded logo or photo isn't on the live page until Save, so warn before leaving with changes.
   useEffect(() => {

@@ -9,6 +9,7 @@ export function FeedbackForm({ onClose }: { onClose: () => void }) {
   const [honeypot, setHoneypot] = useState('')
   const [errors, setErrors] = useState<FeedbackErrors>({})
   const [status, setStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle')
+  const [sendError, setSendError] = useState<string | null>(null)
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -36,7 +37,7 @@ export function FeedbackForm({ onClose }: { onClose: () => void }) {
       setStatus('sent')
     } catch (err) {
       setStatus('error')
-      void (err instanceof ApiError ? err.friendly : null)
+      setSendError(err instanceof ApiError ? err.friendly : null)
     }
   }
 
@@ -114,7 +115,7 @@ export function FeedbackForm({ onClose }: { onClose: () => void }) {
 
             {status === 'error' && (
               <div class="banner banner-error" role="alert">
-                That didn't send. Try again in a minute.
+                {sendError ?? "That didn't send. Try again in a minute."}
               </div>
             )}
 
