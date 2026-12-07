@@ -107,7 +107,11 @@ export function Login(_props: RouteProps) {
     setStatus('sending')
     setErrorMessage('')
     try {
-      await signUpWithPassword(email.trim(), password)
+      const outcome = await signUpWithPassword(email.trim(), password)
+      if (outcome === 'signed_in') {
+        route('/dashboard', true)
+        return
+      }
       setStatus('sent')
     } catch (err) {
       setStatus('error')
