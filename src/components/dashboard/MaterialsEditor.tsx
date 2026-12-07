@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks'
 import type { Material, MaterialColor } from '../../lib/types'
+import { NumberField } from '../NumberField'
 
 let nextId = 1
 function newMaterialId() {
@@ -104,11 +105,11 @@ function MaterialRow({
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '0.75rem' }}>
         <div class="field" style={{ marginBottom: 0 }}>
           <label>Name</label>
-          <input type="text" placeholder="e.g. Silk PLA Gold" value={material.name} onInput={(e) => onChange({ name: (e.target as HTMLInputElement).value })} />
+          <input aria-label="Name" type="text" placeholder="e.g. Silk PLA Gold" value={material.name} onInput={(e) => onChange({ name: (e.target as HTMLInputElement).value })} />
         </div>
         <div class="field" style={{ marginBottom: 0 }}>
           <label>Type</label>
-          <input
+          <input aria-label="Type"
             type="text"
             placeholder="PLA, PETG, TPU…"
             value={material.type}
@@ -117,34 +118,31 @@ function MaterialRow({
         </div>
         <div class="field" style={{ marginBottom: 0 }}>
           <label>$ / kg</label>
-          <input
-            type="number"
+          <NumberField aria-label="$ / kg"
             min={1}
             max={1000}
             step={0.5}
             value={material.pricePerKg}
-            onInput={(e) => onChange({ pricePerKg: Number((e.target as HTMLInputElement).value) || 0 })}
+            onValue={(n) => onChange({ pricePerKg: n })}
           />
         </div>
         <div class="field" style={{ marginBottom: 0 }}>
           <label>Density g/cm³</label>
-          <input
-            type="number"
+          <NumberField aria-label="Density g/cm³"
             min={0.5}
             max={3.0}
             step={0.01}
             value={material.densityGCm3}
-            onInput={(e) => onChange({ densityGCm3: Number((e.target as HTMLInputElement).value) || 0 })}
+            onValue={(n) => onChange({ densityGCm3: n })}
           />
         </div>
         <div class="field" style={{ marginBottom: 0 }}>
           <label>Prints slower/faster than PLA (x)</label>
-          <input
-            type="number"
+          <NumberField aria-label="Prints slower/faster than PLA (x)"
             min={0.05}
             step={0.05}
             value={material.speedMultiplier}
-            onInput={(e) => onChange({ speedMultiplier: Number((e.target as HTMLInputElement).value) || 0 })}
+            onValue={(n) => onChange({ speedMultiplier: n })}
           />
         </div>
       </div>

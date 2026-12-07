@@ -133,6 +133,8 @@ function ShopQuoteForm({ shop, isExample }: { shop: Shop; isExample: boolean }) 
   const [infillPct, setInfillPct] = useState(shop.default_infill_pct)
   const [layerHeightMm, setLayerHeightMm] = useState(shop.default_layer_height_mm)
   const [quantity, setQuantity] = useState(1)
+  const [quantityText, setQuantityText] = useState('1')
+  const parseTokenRef = useRef(0)
   const [turnaroundId, setTurnaroundId] = useState(shop.turnaround_options[0]?.id ?? '')
   const [shippingId, setShippingId] = useState(shop.shipping_options[0]?.id ?? '')
   const [neededBy, setNeededBy] = useState('')
@@ -187,7 +189,13 @@ function ShopQuoteForm({ shop, isExample }: { shop: Shop; isExample: boolean }) 
       viewerRef.current.setMesh(displayPositions)
       viewerRef.current.setWireframe(wireframe)
     }
-  }, [displayPositions, wireframe])
+    // Wireframe has its own effect below: re-sending the mesh reset the camera and the bed-fit tint.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [displayPositions])
+
+  useEffect(() => {
+    viewerRef.current?.setWireframe(wireframe)
+  }, [wireframe])
 
   const fitsBed =
     displayStats != null &&
@@ -197,17 +205,17 @@ function ShopQuoteForm({ shop, isExample }: { shop: Shop; isExample: boolean }) 
 
   useEffect(() => {
     if (viewerRef.current && displayStats) viewerRef.current.setFitsInBed(fitsBed)
-  }, [displayStats, fitsBed])
+  }, [displayStats, displayPositions, fitsBed])
 
   const suggestInches = unit === 'mm' && rawStats != null && Math.max(rawStats.bboxMm.x, rawStats.bboxMm.y, rawStats.bboxMm.z) < 3
 
   const shippingOption = shop.shipping_options.find((s) => s.id === shippingId) ?? null
   const turnaroundOption = shop.turnaround_options.find((t) => t.id === turnaroundId) ?? shop.turnaround_options[0] ?? null
-  const layerHeightChoice = shop.layer_height_choices.find((lh) => Math.abs(lh.mm - layerHeightMm) < 0.001) ?? shop.layer_height_choices[0]
-
   // Fields the seller has hidden still use the shop default, computed here rather than in the JSX.
   const effectiveInfillPct = fv.infill ? infillPct : shop.default_infill_pct
   const effectiveLayerHeightMm = fv.layerHeight ? layerHeightMm : shop.default_layer_height_mm
+  const layerHeightChoice =
+    shop.layer_height_choices.find((lh) => Math.abs(lh.mm - effectiveLayerHeightMm) < 0.001) ?? shop.layer_height_choices[0]
   const effectiveQuantity = fv.quantity ? quantity : 1
   const effectiveTurnaround = fv.turnaround ? turnaroundOption : (shop.turnaround_options[0] ?? null)
 
@@ -249,21 +257,27 @@ function ShopQuoteForm({ shop, isExample }: { shop: Shop; isExample: boolean }) 
       setParseError('This file appears to be empty.')
       return
     }
+    const token = ++parseTokenRef.current
+    const isCurrent = () => token === parseTokenRef.current
     setFile(selected)
     setParsing(true)
     setParseProgress(0)
     setRawPositions(null)
     setRawStats(null)
     try {
-      const { positions, stats } = await parseModelFile(selected, setParseProgress)
+      const { positions, stats } = await parseModelFile(selected, (p) => {
+        if (isCurrent()) setParseProgress(p)
+      })
+      if (!isCurrent()) return
       setRawPositions(positions)
       setRawStats(stats)
       setUnit('mm')
     } catch (err) {
+      if (!isCurrent()) return
       setParseError(err instanceof Error ? err.message : 'Could not read this 3D file.')
       setFile(null)
     } finally {
-      setParsing(false)
+      if (isCurrent()) setParsing(false)
     }
   }
 
@@ -277,7 +291,14 @@ function ShopQuoteForm({ shop, isExample }: { shop: Shop; isExample: boolean }) 
   async function handleSubmit(e: Event) {
     e.preventDefault()
     if (isExample) return
-    if (!file || !rawPositions || !displayStats || !pricing || !material) return
+    if (!material) {
+      setSubmitError(`${shop.name} hasn't set up any materials yet, so requests can't be sent. Please contact them directly.`)
+      return
+    }
+    if (!file || !rawPositions || !displayStats || !pricing) {
+      setSubmitError('Add your 3D model above first.')
+      return
+    }
 
     const errors = validateOrderForm(
       {
@@ -300,7 +321,10 @@ function ShopQuoteForm({ shop, isExample }: { shop: Shop; isExample: boolean }) 
       shop.max_quantity,
     )
     setFormErrors(errors)
-    if (Object.keys(errors).length > 0) return
+    if (Object.keys(errors).length > 0) {
+      setSubmitError(null)
+      return
+    }
 
     // Honeypot tripped: silently "succeed" without writing anything.
     if (honeypot.trim().length > 0) {
@@ -608,12 +632,23 @@ function ShopQuoteForm({ shop, isExample }: { shop: Shop; isExample: boolean }) 
                     <label for="quantity">Quantity</label>
                     <input
                       id="quantity"
-                      type="number"
-                      min={1}
-                      max={shop.max_quantity}
-                      value={quantity}
-                      onInput={(e) => setQuantity(Math.max(1, Math.min(shop.max_quantity, Number((e.target as HTMLInputElement).value) || 1)))}
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      value={quantityText}
+                      aria-describedby="quantity-hint"
+                      onInput={(e) => {
+                        // Keep what's typed (clearing the box to type "12" used to snap back to 1); clamp on blur.
+                        const t = (e.target as HTMLInputElement).value
+                        setQuantityText(t)
+                        const n = Math.round(Number(t))
+                        if (t.trim() !== '' && Number.isFinite(n)) setQuantity(Math.max(1, Math.min(shop.max_quantity, n)))
+                      }}
+                      onBlur={() => setQuantityText(String(quantity))}
                     />
+                    <span class="hint" id="quantity-hint">
+                      1 to {shop.max_quantity}
+                    </span>
                   </div>
                 )}
 
@@ -648,7 +683,7 @@ function ShopQuoteForm({ shop, isExample }: { shop: Shop; isExample: boolean }) 
                 {fv.neededBy && (
                   <div class="field">
                     <label for="needed_by">Needed by (optional)</label>
-                    <input id="needed_by" type="date" value={neededBy} onInput={(e) => setNeededBy((e.target as HTMLInputElement).value)} />
+                    <input id="needed_by" type="date" min={todayIso()} value={neededBy} onInput={(e) => setNeededBy((e.target as HTMLInputElement).value)} />
                   </div>
                 )}
 
@@ -733,9 +768,23 @@ function ShopQuoteForm({ shop, isExample }: { shop: Shop; isExample: boolean }) 
 
                 {shop.contact_note && <p class="hint">{shop.contact_note}</p>}
 
+                {otherFormErrors(formErrors).length > 0 && (
+                  <div class="banner banner-error" role="alert">
+                    {otherFormErrors(formErrors).map((m) => (
+                      <div key={m}>{m}</div>
+                    ))}
+                  </div>
+                )}
+
                 {submitError && (
                   <div class="banner banner-error" role="alert">
                     {submitError}
+                  </div>
+                )}
+
+                {enabledMaterials.length === 0 && (
+                  <div class="banner banner-warning" role="status">
+                    {shop.name} hasn't finished setting up this page yet, so requests can't be sent right now.
                   </div>
                 )}
 
@@ -751,7 +800,12 @@ function ShopQuoteForm({ shop, isExample }: { shop: Shop; isExample: boolean }) 
                   </div>
                 )}
 
-                <button type="submit" class="btn btn-primary btn-block" disabled={isExample || !file || parsing || submitting} title={isExample ? "Requests aren't sent from the example shop." : undefined}>
+                {!file && !isExample && (
+                  <p class="hint" style={{ textAlign: 'center' }}>
+                    Add your 3D model above to send a request.
+                  </p>
+                )}
+                <button type="submit" class="btn btn-primary btn-block" disabled={isExample || !file || parsing || submitting || enabledMaterials.length === 0} title={isExample ? "Requests aren't sent from the example shop." : undefined}>
                   {submitting ? <span class="spinner" aria-hidden="true" /> : null}
                   {submitting ? 'Submitting…' : 'Send quote request'}
                 </button>
@@ -807,7 +861,7 @@ function PriceBox({
 
 function ShopHeader({ shop }: { shop: Shop }) {
   return (
-    <header style={{ display: 'flex', alignItems: 'center', gap: '0.9rem', marginBottom: '1.25rem' }}>
+    <header class="shop-header" style={{ display: 'flex', alignItems: 'center', gap: '0.9rem', marginBottom: '1.25rem' }}>
       {shop.logo_url ? (
         <img
           src={shop.logo_url}
@@ -866,7 +920,10 @@ function UploadDropzone(props: UploadDropzoneProps) {
       tabIndex={0}
       aria-label="Upload a 3D model file (STL or 3MF)"
       onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') inputRef.current?.click()
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          inputRef.current?.click()
+        }
       }}
     >
       <input
@@ -874,8 +931,10 @@ function UploadDropzone(props: UploadDropzoneProps) {
         type="file"
         accept=".stl,.3mf"
         onChange={(e) => {
-          const f = (e.target as HTMLInputElement).files?.[0]
+          const input = e.target as HTMLInputElement
+          const f = input.files?.[0]
           if (f) props.onPick(f)
+          input.value = ''
         }}
       />
       {props.parsing ? (
@@ -922,7 +981,8 @@ function ConfirmationScreen({
           "They'll follow up with a price before printing."
         ) : (
           <>
-            This was only an estimate of <strong>{formatMoneyRange(total[0], total[1], shop.currency)}</strong>.
+            This was only an estimate of{' '}
+            <strong>{priceDisplay === 'single' ? formatMoney(total[1], shop.currency) : formatMoneyRange(total[0], total[1], shop.currency)}</strong>.
           </>
         )}
       </p>
@@ -942,4 +1002,18 @@ function CheckIcon() {
       <path d="M7 12.5 L10.5 16 L17 8.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
     </svg>
   )
+}
+
+/** Today's date as YYYY-MM-DD in the customer's own time zone, for the date picker's minimum. */
+function todayIso(): string {
+  const d = new Date()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
+/** Name and email show their errors under the field; everything else is listed by the button. */
+function otherFormErrors(errors: FieldErrors): string[] {
+  return Object.entries(errors)
+    .filter(([key]) => key !== 'customer_name' && key !== 'customer_email')
+    .map(([, message]) => message)
 }

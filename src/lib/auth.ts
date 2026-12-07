@@ -22,14 +22,25 @@ export async function sendMagicLink(email: string): Promise<void> {
   orThrow(error)
 }
 
-/** Alongside the magic link, sellers can also sign up with a password (see src/pages/Login.tsx). */
-export async function signUpWithPassword(email: string, password: string): Promise<void> {
-  const { error } = await supabase.auth.signUp({
+/**
+ * Alongside the magic link, sellers can also sign up with a password (see src/pages/Login.tsx).
+ * Returns 'signed_in' when Supabase signs the new seller in straight away (email confirmation
+ * turned off in the project), or 'confirm_email' when a confirmation email was sent instead.
+ */
+export async function signUpWithPassword(email: string, password: string): Promise<SignUpOutcome> {
+  const { data, error } = await supabase.auth.signUp({
     email,
     password,
     options: { emailRedirectTo: `${location.origin}/dashboard` },
   })
   orThrow(error)
+  return signUpOutcome(data)
+}
+
+export type SignUpOutcome = 'signed_in' | 'confirm_email'
+
+export function signUpOutcome(data: { session: unknown } | null | undefined): SignUpOutcome {
+  return data?.session ? 'signed_in' : 'confirm_email'
 }
 
 export async function signInWithPassword(email: string, password: string): Promise<void> {

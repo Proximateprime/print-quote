@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { Footer } from '../Footer'
-import { createShop, isSlugAvailable } from '../../lib/api'
+import { ApiError, createShop, isSlugAvailable } from '../../lib/api'
 import { DEFAULT_SHOP_SETTINGS } from '../../lib/presets'
 import { suggestSlug, validateSlug } from '../../lib/slug'
 import type { Shop, ShopInput } from '../../lib/types'
-import { validateShopSettings } from '../../lib/validate'
+import { describeShopErrors, validateShopSettings } from '../../lib/validate'
 import { MaterialsEditor } from './MaterialsEditor'
 import { PricingFields } from './PricingFields'
 import { ShippingEditor } from './ShippingEditor'
@@ -37,20 +37,30 @@ export function Onboarding({ onCreated }: { onCreated: (shop: Shop) => void }) {
       return
     }
     setSlugStatus('checking')
+    // A slower answer for an older slug must not overwrite the answer for the current one.
+    let cancelled = false
     const timeout = setTimeout(() => {
       isSlugAvailable(draft.slug)
-        .then((available) => setSlugStatus(available ? 'available' : 'taken'))
-        .catch(() => setSlugStatus('idle'))
+        .then((available) => {
+          if (!cancelled) setSlugStatus(available ? 'available' : 'taken')
+        })
+        .catch(() => {
+          if (!cancelled) setSlugStatus('idle')
+        })
     }, 400)
-    return () => clearTimeout(timeout)
+    return () => {
+      cancelled = true
+      clearTimeout(timeout)
+    }
   }, [draft.slug])
 
   const errors = useMemo(() => validateShopSettings(draft), [draft])
+  const errorList = useMemo(() => describeShopErrors(errors, draft), [errors, draft])
   const canLeaveStep0 = draft.name.trim().length > 0 && slugStatus === 'available'
 
   async function handlePublish() {
     if (Object.keys(errors).length > 0) {
-      setPublishError('Please fix the highlighted settings before publishing.')
+      setPublishError('Fix the settings listed above before publishing.')
       return
     }
     setPublishing(true)
@@ -59,7 +69,7 @@ export function Onboarding({ onCreated }: { onCreated: (shop: Shop) => void }) {
       const shop = await createShop({ ...draft, is_published: true })
       onCreated(shop)
     } catch (err) {
-      setPublishError(err instanceof Error ? err.message : 'Could not create your shop.')
+      setPublishError(err instanceof ApiError ? err.friendly : 'Could not create your shop. Check your connection and try again.')
     } finally {
       setPublishing(false)
     }
@@ -155,7 +165,14 @@ export function Onboarding({ onCreated }: { onCreated: (shop: Shop) => void }) {
               </li>
             </ul>
             {Object.keys(errors).length > 0 && (
-              <div class="banner banner-warning">Some settings need attention — go back and check the highlighted steps.</div>
+              <div class="banner banner-warning" role="alert">
+                <p style={{ margin: '0 0 0.4rem' }}>Fix these before publishing (use Back to reach them):</p>
+                <ul style={{ margin: 0, paddingLeft: '1.2rem' }}>
+                  {errorList.map((e) => (
+                    <li key={e}>{e}</li>
+                  ))}
+                </ul>
+              </div>
             )}
             {publishError && <div class="banner banner-error">{publishError}</div>}
             <button type="button" class="btn btn-primary btn-block" disabled={publishing} onClick={handlePublish}>

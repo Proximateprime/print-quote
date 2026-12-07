@@ -1,7 +1,7 @@
-import { useRef, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { ApiError, GALLERY_MAX_IMAGES, updateShop, uploadGalleryImage, uploadLogo } from '../../lib/api'
 import type { GalleryImage, Shop, ShopInput } from '../../lib/types'
-import { validateShopSettings } from '../../lib/validate'
+import { describeShopErrors, validateShopSettings } from '../../lib/validate'
 import { CustomerOptionsEditor } from './CustomerOptionsEditor'
 import { FieldVisibilityEditor } from './FieldVisibilityEditor'
 import { MaterialsEditor } from './MaterialsEditor'
@@ -13,7 +13,15 @@ function toInput(shop: Shop): ShopInput {
   return rest
 }
 
-export function SettingsTab({ shop, onUpdated }: { shop: Shop; onUpdated: (shop: Shop) => void }) {
+export function SettingsTab({
+  shop,
+  onUpdated,
+  onDirtyChange,
+}: {
+  shop: Shop
+  onUpdated: (shop: Shop) => void
+  onDirtyChange?: (dirty: boolean) => void
+}) {
   const [draft, setDraft] = useState<ShopInput>(() => toInput(shop))
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
@@ -31,6 +39,24 @@ export function SettingsTab({ shop, onUpdated }: { shop: Shop; onUpdated: (shop:
   }
 
   const errors = validateShopSettings(draft)
+  const [showErrors, setShowErrors] = useState(false)
+  const errorList = useMemo(() => describeShopErrors(errors, draft), [errors, draft])
+  const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(toInput(shop)), [draft, shop])
+
+  useEffect(() => {
+    onDirtyChange?.(dirty)
+  }, [dirty, onDirtyChange])
+
+  // An uploaded logo or photo isn't on the live page until Save, so warn before leaving with changes.
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
 
   async function handleLogoChange(file: File) {
     setLogoError(null)
@@ -73,14 +99,17 @@ export function SettingsTab({ shop, onUpdated }: { shop: Shop; onUpdated: (shop:
   async function handleSave(e: Event) {
     e.preventDefault()
     if (Object.keys(errors).length > 0) {
-      setSaveError('Please fix the highlighted settings before saving.')
+      setShowErrors(true)
+      setSaveError(null)
       return
     }
+    setShowErrors(false)
     setSaving(true)
     setSaveError(null)
     try {
       const updated = await updateShop(shop.id, draft)
       onUpdated(updated)
+      setDraft(toInput(updated))
       setSaved(true)
     } catch (err) {
       setSaveError(err instanceof ApiError ? err.friendly : 'Could not save settings.')
@@ -240,16 +269,26 @@ export function SettingsTab({ shop, onUpdated }: { shop: Shop; onUpdated: (shop:
         <FieldVisibilityEditor value={draft.field_visibility} onChange={(field_visibility) => patch({ field_visibility })} />
       </div>
 
-      {saveError && <div class="banner banner-error">{saveError}</div>}
-      {saved && (
-        <div class="banner banner-success" role="status">
-          Saved.
+      {showErrors && errorList.length > 0 && (
+        <div class="banner banner-error" role="alert">
+          <p style={{ margin: '0 0 0.4rem' }}>Fix these before saving:</p>
+          <ul style={{ margin: 0, paddingLeft: '1.2rem' }}>
+            {errorList.map((e) => (
+              <li key={e}>{e}</li>
+            ))}
+          </ul>
         </div>
       )}
+      {saveError && <div class="banner banner-error" role="alert">{saveError}</div>}
 
-      <button type="submit" class="btn btn-primary" disabled={saving}>
-        {saving ? 'Saving…' : 'Save settings'}
-      </button>
+      <div class="save-bar">
+        <span class="hint" role="status" style={{ margin: 0 }}>
+          {saved && !dirty ? 'Saved. Your quote page is up to date.' : dirty ? 'You have unsaved changes.' : 'No changes yet.'}
+        </span>
+        <button type="submit" class="btn btn-primary" disabled={saving || !dirty}>
+          {saving ? 'Saving…' : 'Save settings'}
+        </button>
+      </div>
     </form>
   )
 }

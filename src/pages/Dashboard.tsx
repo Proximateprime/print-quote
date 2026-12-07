@@ -25,6 +25,18 @@ export function Dashboard(_props: RouteProps) {
   const [shop, setShop] = useState<Shop | null>(null)
   const [shopState, setShopState] = useState<'loading' | 'none' | 'ready' | 'error'>('loading')
   const [tab, setTab] = useState<Tab>('inbox')
+  const [settingsDirty, setSettingsDirty] = useState(false)
+
+  // Leaving Settings unmounts it, which threw away unsaved changes without a word.
+  function leaveSettingsOk(): boolean {
+    return !settingsDirty || window.confirm('You have unsaved settings. Leave without saving?')
+  }
+  function switchTab(next: Tab) {
+    if (next === tab) return
+    if (tab === 'settings' && !leaveSettingsOk()) return
+    if (tab === 'settings') setSettingsDirty(false)
+    setTab(next)
+  }
 
   useEffect(() => {
     if (!isSupabaseConfigured) return
@@ -116,7 +128,7 @@ export function Dashboard(_props: RouteProps) {
         <a href="/" style={{ textDecoration: 'none' }}>
           <Wordmark />
         </a>
-        <button type="button" class="btn btn-ghost btn-sm" onClick={() => signOut()}>
+        <button type="button" class="btn btn-ghost btn-sm" onClick={() => leaveSettingsOk() && signOut()}>
           Sign out
         </button>
       </header>
@@ -125,19 +137,19 @@ export function Dashboard(_props: RouteProps) {
         <h1 style={{ fontSize: '1.4rem' }}>{shop.name}</h1>
 
         <div role="tablist" aria-label="Dashboard sections" class="chip-row" style={{ marginBottom: '1.25rem' }}>
-          <button type="button" class="chip" role="tab" aria-selected={tab === 'inbox'} onClick={() => setTab('inbox')}>
+          <button type="button" class="chip" role="tab" aria-selected={tab === 'inbox'} onClick={() => switchTab('inbox')}>
             Inbox
           </button>
-          <button type="button" class="chip" role="tab" aria-selected={tab === 'settings'} onClick={() => setTab('settings')}>
+          <button type="button" class="chip" role="tab" aria-selected={tab === 'settings'} onClick={() => switchTab('settings')}>
             Shop settings
           </button>
-          <button type="button" class="chip" role="tab" aria-selected={tab === 'share'} onClick={() => setTab('share')}>
+          <button type="button" class="chip" role="tab" aria-selected={tab === 'share'} onClick={() => switchTab('share')}>
             Share
           </button>
         </div>
 
         {tab === 'inbox' && <Inbox shop={shop} />}
-        {tab === 'settings' && <SettingsTab shop={shop} onUpdated={setShop} />}
+        {tab === 'settings' && <SettingsTab shop={shop} onUpdated={setShop} onDirtyChange={setSettingsDirty} />}
         {tab === 'share' && <ShareTab shop={shop} />}
       </div>
       <Footer />

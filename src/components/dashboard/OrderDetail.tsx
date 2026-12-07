@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { ApiError, deleteOrder, getModelSignedUrl, updateOrder } from '../../lib/api'
 import { formatMoney, formatMoneyRange } from '../../lib/money'
 import { parseModelFile } from '../../lib/parseClient'
-import { formatLocalDateTime, formatRelativeTime } from '../../lib/time'
+import { formatLocalDateTime, formatPlainDate, formatRelativeTime } from '../../lib/time'
 import type { Order, OrderStatus, Shop } from '../../lib/types'
 import { isWebglSupported, Viewer } from '../../viewer/Viewer'
 
@@ -33,19 +33,35 @@ export function OrderDetail({
   const viewerRef = useRef<Viewer | null>(null)
   const [webglOk] = useState(() => isWebglSupported())
 
+  const dialogRef = useRef<HTMLDivElement>(null)
+
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.key === 'Escape') onClose()
+      if (e.key === 'Tab') trapFocus(e, dialogRef.current)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
+  // Move focus into the dialog when it opens and hand it back to the inbox row when it closes.
   useEffect(() => {
-    getModelSignedUrl(order.file_path, 600)
+    const previous = document.activeElement as HTMLElement | null
+    dialogRef.current?.focus()
+    return () => previous?.focus?.()
+  }, [])
+
+  useEffect(() => {
+    getModelSignedUrl(order.file_path, 3600, order.file_name)
       .then((url) => setDownloadUrl(url))
       .catch(() => setDownloadUrl(null))
-  }, [order.file_path])
+  }, [order.file_path, order.file_name])
+
+  const quotedPriceNumber = quotedPrice.trim() === '' ? null : Number(quotedPrice.trim().replace(',', '.'))
+  const quotedPriceError =
+    quotedPriceNumber != null && (!Number.isFinite(quotedPriceNumber) || quotedPriceNumber < 0)
+      ? 'Enter a price of 0 or more, or leave it blank.'
+      : null
 
   useEffect(() => {
     if (!webglOk || !viewerHostRef.current) return
@@ -81,12 +97,12 @@ export function OrderDetail({
   }, [webglOk, order.file_path])
 
   async function handleSave() {
+    if (quotedPriceError) return
     setSaving(true)
     setSaveError(null)
     try {
-      const price = quotedPrice.trim() === '' ? null : Number(quotedPrice)
       const updated = await updateOrder(order.id, {
-        quoted_price: price != null && Number.isFinite(price) ? price : null,
+        quoted_price: quotedPriceNumber,
         seller_notes: sellerNotes.trim() || null,
       })
       onUpdated(updated)
@@ -118,7 +134,8 @@ export function OrderDetail({
     }
   }
 
-  const mailtoHref = buildMailto(shop, order)
+  // Use the price typed in the box even before it's saved, so the email matches what the seller sees.
+  const mailtoHref = buildMailto(shop, { ...order, quoted_price: quotedPriceError ? order.quoted_price : quotedPriceNumber })
 
   return (
     <div
@@ -129,6 +146,8 @@ export function OrderDetail({
       }}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={`Order from ${order.customer_name}`}
@@ -222,7 +241,7 @@ export function OrderDetail({
             </div>
             <div class="stat-box">
               <div class="label">Needed by</div>
-              <div class="value">{order.needed_by ?? '—'}</div>
+              <div class="value">{order.needed_by ? formatPlainDate(order.needed_by) : '—'}</div>
             </div>
             <div class="stat-box">
               <div class="label">Shipping</div>
@@ -248,7 +267,22 @@ export function OrderDetail({
 
           <div class="field">
             <label for="quoted_price">Quoted price ({shop.currency})</label>
-            <input id="quoted_price" type="number" min={0} step={0.01} value={quotedPrice} onInput={(e) => setQuotedPrice((e.target as HTMLInputElement).value)} />
+            <input
+              id="quoted_price"
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="e.g. 24.50"
+              value={quotedPrice}
+              aria-invalid={Boolean(quotedPriceError)}
+              aria-describedby={quotedPriceError ? 'quoted-price-error' : undefined}
+              onInput={(e) => setQuotedPrice((e.target as HTMLInputElement).value)}
+            />
+            {quotedPriceError && (
+              <p class="error" id="quoted-price-error">
+                {quotedPriceError}
+              </p>
+            )}
           </div>
           <div class="field">
             <label for="seller_notes">Seller notes (private)</label>
@@ -258,14 +292,14 @@ export function OrderDetail({
           {saveError && <div class="banner banner-error">{saveError}</div>}
 
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-            <button type="button" class="btn btn-primary" disabled={saving} onClick={handleSave}>
+            <button type="button" class="btn btn-primary" disabled={saving || Boolean(quotedPriceError)} onClick={handleSave}>
               {saving ? 'Saving…' : 'Save price & notes'}
             </button>
             <a class="btn btn-secondary" href={mailtoHref}>
               Email customer
             </a>
             {downloadUrl && (
-              <a class="btn btn-secondary" href={downloadUrl} download={order.file_name}>
+              <a class="btn btn-secondary" href={downloadUrl} download={order.file_name} rel="noopener">
                 Download file
               </a>
             )}
@@ -296,4 +330,23 @@ function buildMailto(shop: Shop, order: Order): string {
     `— ${shop.name}`,
   ].join('\n')
   return `mailto:${encodeURIComponent(order.customer_email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+}
+
+/** Keeps Tab and Shift+Tab inside the open dialog. */
+function trapFocus(e: KeyboardEvent, container: HTMLElement | null) {
+  if (!container) return
+  const focusable = Array.from(
+    container.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'),
+  )
+  if (focusable.length === 0) return
+  const first = focusable[0]
+  const last = focusable[focusable.length - 1]
+  const active = document.activeElement
+  if (e.shiftKey && (active === first || active === container)) {
+    e.preventDefault()
+    last.focus()
+  } else if (!e.shiftKey && active === last) {
+    e.preventDefault()
+    first.focus()
+  }
 }

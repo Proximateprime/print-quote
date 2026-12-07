@@ -100,3 +100,15 @@ describe('scalePositions / unit conversion', () => {
     expect(Array.from(scaled)).toEqual(Array.from(positions))
   })
 })
+
+describe('analyzeMesh away from the origin', () => {
+  it('does not flag a closed cube placed at the plate centre as having holes', async () => {
+    const { analyzeMesh: analyze } = await import('../../src/lib/mesh/analyze')
+    const v = [[0,0,0],[1,0,0],[1,1,0],[0,1,0],[0,0,1],[1,0,1],[1,1,1],[0,1,1]].map(([x, y, z]) => [x * 20 + 128, y * 20 + 128, z * 20 + 10])
+    const t = [[0,2,1],[0,3,2],[4,5,6],[4,6,7],[0,1,5],[0,5,4],[1,2,6],[1,6,5],[2,3,7],[2,7,6],[3,0,4],[3,4,7]]
+    const stats = analyze(Float32Array.from(t.flatMap((tri) => tri.flatMap((i) => v[i]))))
+    expect(stats.volumeMm3).toBeCloseTo(8000, 0)
+    expect(stats.nonManifold).toBe(false)
+    expect(stats.warnings).toEqual([])
+  })
+})

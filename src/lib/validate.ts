@@ -311,3 +311,27 @@ export function sanitizeFileName(name: string): string {
   const finalStem = safeStem.length > 0 ? safeStem : 'model'
   return ext ? `${finalStem}.${ext}` : finalStem
 }
+
+const LIST_LABELS: Record<string, string> = {
+  materials: 'Material',
+  gallery: 'Gallery photo',
+  layer_height_choices: 'Layer height',
+  turnaround_options: 'Turnaround option',
+  shipping_options: 'Shipping option',
+}
+
+/**
+ * Turns validateShopSettings() errors into plain sentences a seller can act on, e.g.
+ * "Material 2 (PETG): Price per gram must be …". Used where the form can't point at the field.
+ */
+export function describeShopErrors(errors: FieldErrors, shop: ShopInput): string[] {
+  return Object.entries(errors).map(([key, message]) => {
+    const [list, index] = key.split('.')
+    const label = LIST_LABELS[list]
+    if (!label || index === undefined) return message
+    const i = Number(index)
+    const item = (shop as unknown as Record<string, unknown[]>)[list]?.[i] as { name?: unknown; label?: unknown } | undefined
+    const name = typeof item?.name === 'string' && item.name.trim() ? item.name.trim() : typeof item?.label === 'string' && item.label.trim() ? item.label.trim() : ''
+    return `${label} ${i + 1}${name ? ` (${name})` : ''}: ${message}`
+  })
+}

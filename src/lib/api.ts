@@ -115,6 +115,16 @@ export async function uploadGalleryImage(file: File, shopId: string): Promise<st
  * Uploads via a raw XHR request to the Storage REST endpoint (instead of supabase-js) purely to
  * get real byte-level upload progress, which supabase-js v2's fetch-based client does not expose.
  */
+/** Ten minutes: generous for a 50 MB file on a slow connection, but never an endless spinner. */
+const UPLOAD_TIMEOUT_MS = 10 * 60 * 1000
+
+export function uploadFailureMessage(status: number): string {
+  if (status === 413) return 'This file is bigger than the upload limit. Try a smaller file, or export it as 3MF, which is usually smaller.'
+  if (status === 409) return 'This upload already exists. Please refresh the page and try again.'
+  if (status === 401 || status === 403) return 'This shop is not accepting uploads right now. Please contact the seller directly.'
+  return 'Could not upload your file. Please check your connection and try again.'
+}
+
 export function uploadModelFileWithProgress(
   file: File | Blob,
   shopId: string,
@@ -144,10 +154,14 @@ export function uploadModelFileWithProgress(
         onProgress?.(1)
         resolve(path)
       } else {
-        reject(new ApiError(`upload failed: ${xhr.status} ${xhr.responseText}`, 'Could not upload your file. Please check your connection and try again.'))
+        reject(new ApiError(`upload failed: ${xhr.status} ${xhr.responseText}`, uploadFailureMessage(xhr.status)))
       }
     }
     xhr.onerror = () => reject(new ApiError('network error during upload', 'Network error while uploading. Please check your connection and try again.'))
+    // Without these a stalled or cancelled upload left the button spinning forever.
+    xhr.onabort = () => reject(new ApiError('upload aborted', 'The upload was interrupted. Please try again.'))
+    xhr.ontimeout = () => reject(new ApiError('upload timed out', 'The upload took too long. Check your connection and try again.'))
+    xhr.timeout = UPLOAD_TIMEOUT_MS
     xhr.send(file)
   })
 }
@@ -181,8 +195,11 @@ export async function setOrderStatus(id: string, status: OrderStatus): Promise<O
   return updateOrder(id, { status })
 }
 
-export async function getModelSignedUrl(path: string, expiresInSeconds = 300): Promise<string> {
-  const { data, error } = await supabase.storage.from(MODELS_BUCKET).createSignedUrl(path, expiresInSeconds)
+/** Pass downloadAs to make the link save the file under that name; the download attribute is ignored across origins. */
+export async function getModelSignedUrl(path: string, expiresInSeconds = 300, downloadAs?: string): Promise<string> {
+  const { data, error } = await supabase.storage
+    .from(MODELS_BUCKET)
+    .createSignedUrl(path, expiresInSeconds, downloadAs ? { download: downloadAs } : undefined)
   if (error) throw new ApiError(error.message, 'Could not create a download link for this file.')
   return data.signedUrl
 }

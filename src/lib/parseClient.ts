@@ -55,7 +55,9 @@ export function parseModelFile(file: File, onProgress?: (fraction: number) => vo
       worker.onerror = (e) => {
         clearTimeout(timeout)
         worker.terminate()
-        reject(new Error(e.message || 'Could not parse this file.'))
+        // e.message here is the browser's own crash text (e.g. "Uncaught ReferenceError: …"); never show it.
+        e.preventDefault?.()
+        reject(new Error('Could not read this file. Try exporting it again as STL or 3MF.'))
       }
 
       onProgress?.(0.75)
