@@ -901,3 +901,45 @@ legend {
   border-radius: 12px;
   box-shadow: var(--shadow-md);
 }
+
+/* Repeating rows in the settings editors (layer heights, turnaround, shipping) */
+.editor-row {
+  display: grid;
+  gap: 0.5rem;
+  align-items: end;
+  margin-bottom: 0.5rem;
+}
+.editor-row-5 {
+  grid-template-columns: 2fr 1fr 1fr auto auto;
+}
+.editor-row-4 {
+  grid-template-columns: 2fr 1fr 1fr auto;
+}
+.editor-row-ship {
+  grid-template-columns: 2fr 1fr 2fr auto;
+}
+
+/* On phones each row becomes a small card, with its field names shown */
+@media (max-width: 640px) {
+  .editor-row {
+    grid-template-columns: 1fr 1fr;
+    padding: 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    margin-bottom: 0.75rem;
+  }
+  .editor-row > .field:first-child {
+    grid-column: 1 / -1;
+  }
+  .editor-row label.visually-hidden {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0 0 0.2rem;
+    clip: auto;
+    clip-path: none;
+    overflow: visible;
+    white-space: normal;
+    font-size: 0.8rem;
+  }
+}

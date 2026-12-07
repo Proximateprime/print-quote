@@ -105,11 +105,11 @@ function MaterialRow({
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '0.75rem' }}>
         <div class="field" style={{ marginBottom: 0 }}>
           <label>Name</label>
-          <input type="text" placeholder="e.g. Silk PLA Gold" value={material.name} onInput={(e) => onChange({ name: (e.target as HTMLInputElement).value })} />
+          <input aria-label="Name" type="text" placeholder="e.g. Silk PLA Gold" value={material.name} onInput={(e) => onChange({ name: (e.target as HTMLInputElement).value })} />
         </div>
         <div class="field" style={{ marginBottom: 0 }}>
           <label>Type</label>
-          <input
+          <input aria-label="Type"
             type="text"
             placeholder="PLA, PETG, TPU…"
             value={material.type}

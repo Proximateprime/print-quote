@@ -27,10 +27,10 @@ export function ShippingEditor({
     <div>
       {options.length === 0 && <p class="hint">Add at least one option (e.g. "Local pickup" at $0).</p>}
       {options.map((o, i) => (
-        <div key={o.id} style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 2fr auto', gap: '0.5rem', alignItems: 'start', marginBottom: '0.5rem' }}>
+        <div key={o.id} class="editor-row editor-row-ship">
           <div class="field" style={{ marginBottom: 0 }}>
             <label class="visually-hidden">Label</label>
-            <input type="text" placeholder="Label" value={o.label} onInput={(e) => update(i, { label: (e.target as HTMLInputElement).value })} />
+            <input aria-label="Label" type="text" placeholder="Label" value={o.label} onInput={(e) => update(i, { label: (e.target as HTMLInputElement).value })} />
           </div>
           <div class="field" style={{ marginBottom: 0 }}>
             <label class="visually-hidden">Price</label>
@@ -43,7 +43,7 @@ export function ShippingEditor({
           </div>
           <div class="field" style={{ marginBottom: 0 }}>
             <label class="visually-hidden">Note</label>
-            <input
+            <input aria-label="Note"
               type="text"
               placeholder="Note (optional)"
               value={o.note ?? ''}

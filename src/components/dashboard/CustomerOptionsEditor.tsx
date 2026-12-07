@@ -99,10 +99,10 @@ function LayerHeightChoices({ value, onChange }: { value: ShopInput; onChange: (
   return (
     <div>
       {value.layer_height_choices.map((lh, i) => (
-        <div key={i} style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr auto auto', gap: '0.5rem', alignItems: 'end', marginBottom: '0.5rem' }}>
+        <div key={i} class="editor-row editor-row-5">
           <div class="field" style={{ marginBottom: 0 }}>
             <label class="visually-hidden">Label</label>
-            <input type="text" placeholder="Label" value={lh.label ?? ''} onInput={(e) => update(i, { label: (e.target as HTMLInputElement).value })} />
+            <input aria-label="Label" type="text" placeholder="Label" value={lh.label ?? ''} onInput={(e) => update(i, { label: (e.target as HTMLInputElement).value })} />
           </div>
           <div class="field" style={{ marginBottom: 0 }}>
             <label class="visually-hidden">Millimeters</label>
@@ -159,10 +159,10 @@ function TurnaroundOptions({ value, onChange }: { value: ShopInput; onChange: (p
   return (
     <div>
       {value.turnaround_options.map((t, i) => (
-        <div key={t.id} style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr auto', gap: '0.5rem', alignItems: 'start', marginBottom: '0.5rem' }}>
+        <div key={t.id} class="editor-row editor-row-4">
           <div class="field" style={{ marginBottom: 0 }}>
             <label class="visually-hidden">Label</label>
-            <input type="text" placeholder="Label" value={t.label} onInput={(e) => update(i, { label: (e.target as HTMLInputElement).value })} />
+            <input aria-label="Label" type="text" placeholder="Label" value={t.label} onInput={(e) => update(i, { label: (e.target as HTMLInputElement).value })} />
           </div>
           <div class="field" style={{ marginBottom: 0 }}>
             <label class="visually-hidden">Surcharge %</label>
